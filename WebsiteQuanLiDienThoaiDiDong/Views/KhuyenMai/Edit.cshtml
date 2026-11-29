@@ -84,19 +84,6 @@
                 </div>
 
                 <div class="col-md-6">
-                    @Html.LabelFor(m => m.GiamToiDa, "Giảm tối đa (đ)", new { @class = "form-label" })
-                    @Html.TextBoxFor(m => m.GiamToiDa, new
-                    {
-                        @class = "form-control",
-                        type = "number",
-                        min = "1",
-                        step = "1",
-                        placeholder = "Để trống nếu không giới hạn"
-                    })
-                    @Html.ValidationMessageFor(m => m.GiamToiDa)
-                </div>
-
-                <div class="col-md-6">
                     @Html.LabelFor(m => m.DonToiThieu, "Giá trị đơn tối thiểu (đ)", new { @class = "form-label" })
                     @Html.TextBoxFor(m => m.DonToiThieu, new
                     {
