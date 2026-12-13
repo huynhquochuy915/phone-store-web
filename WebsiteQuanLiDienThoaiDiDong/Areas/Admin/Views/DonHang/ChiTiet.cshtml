@@ -2,7 +2,7 @@
 @{
     ViewBag.Title = "Đơn hàng " + Model.MaDonHang;
     bool choGanImei = Model.TrangThai == "DaXacNhan" || Model.TrangThai == "DangGiao" || Model.TrangThai == "HoanTat";
-    bool qrChuaTra = Model.PhuongThuc == "QR" && Model.TrangThaiThanhToan == "ChuaThanhToan" && Model.TrangThai != "DaHuy";
+    bool qrChuaTra = Model.PhuongThuc == "QR" && Model.TrangThaiThanhToan == "ChuaThanhToan" && Model.TrangThai != "DaHuy" && Model.TrangThai != "TraHang";
 }
 
 <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
@@ -93,7 +93,7 @@
             {
                 if (qrChuaTra && Model.TrangThai == "ChoXacNhan")
                 {
-                    <div class="alert alert-warning py-2 small">Đơn QR này <strong>chưa nhận được tiền</strong>. Nên xác nhận thanh toán trước khi xác nhận đơn.</div>
+                    <div class="alert alert-warning py-2 small">Đơn QR này <strong>chưa nhận được tiền</strong>. Cần xác nhận thanh toán trước khi xử lý tiếp.</div>
                 }
                 using (Html.BeginForm("CapNhatTrangThai", "DonHang", new { area = "Admin" }, FormMethod.Post))
                 {
@@ -106,6 +106,13 @@
                         {
                             <button type="submit" name="trangThaiMoi" value="@h.Ma" class="btn @h.Css w-100 mb-2"
                                     onclick="return confirm('Hủy đơn này? Tồn kho sẽ được hoàn lại và lượt dùng mã giảm giá được trả cho khách.');">
+                                <i class="bi @h.Icon"></i> @h.Ten
+                            </button>
+                        }
+                        else if (h.Ma == "TraHang")
+                        {
+                            <button type="submit" name="trangThaiMoi" value="@h.Ma" class="btn @h.Css w-100 mb-2"
+                                    onclick="return confirm('Ghi nhận trả hàng? Tồn kho được cộng lại, IMEI được gỡ và đơn chuyển sang chờ hoàn tiền.');">
                                 <i class="bi @h.Icon"></i> @h.Ten
                             </button>
                         }
@@ -141,9 +148,23 @@
                 }
             </dl>
 
-            @if (Model.TrangThaiThanhToan == "HoanTien")
+            @if (Model.TrangThaiThanhToan == "ChoHoanTien")
             {
-                <div class="alert alert-danger py-2 small mt-3 mb-0">Đơn đã hủy sau khi khách thanh toán. Cần <strong>hoàn tiền thủ công</strong> cho khách.</div>
+                <div class="alert alert-danger py-2 small mt-3 mb-0">Cần <strong>chuyển tiền hoàn</strong> cho khách, sau đó ghi nhận tại đây.</div>
+                if (AuthHelper.VaiTro == "Admin")
+                {
+                    using (Html.BeginForm("XacNhanHoanTien", "DonHang", new { area = "Admin" }, FormMethod.Post, new { @class = "mt-2" }))
+                    {
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="id" value="@Model.Id" />
+                        <input type="text" name="maGiaoDich" class="form-control form-control-sm mb-2" maxlength="50" placeholder="Mã giao dịch hoàn tiền" required />
+                        <button type="submit" class="btn btn-outline-danger btn-sm w-100">Xác nhận đã hoàn tiền</button>
+                    }
+                }
+                else
+                {
+                    <div class="small text-muted mt-1">Chỉ Admin được xác nhận hoàn tiền.</div>
+                }
             }
             @if (qrChuaTra)
             {

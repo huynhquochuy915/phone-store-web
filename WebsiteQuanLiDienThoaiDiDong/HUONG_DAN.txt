@@ -1,0 +1,50 @@
+BẢN SỬA ĐỒ ÁN: Website quản lý điện thoại di động
+===================================================
+Giải nén rồi chép đè vào thư mục project (thư mục chứa WebsiteQuanLiDienThoaiDiDong.csproj),
+giữ nguyên cấu trúc thư mục. Nên commit/backup trước khi chép đè.
+
+FILE MỚI (6 + 1)
+  Helpers/PasswordHasher.cs                          Hash mật khẩu PBKDF2 có salt
+  Areas/Admin/Controllers/LoaiSanPhamController.cs   CRUD loại sản phẩm
+  Areas/Admin/Views/LoaiSanPham/Index.cshtml
+  Areas/Admin/Views/LoaiSanPham/_Form.cshtml
+  Areas/Admin/Views/LoaiSanPham/Tao.cshtml
+  Areas/Admin/Views/LoaiSanPham/Sua.cshtml
+  Areas/Admin/Views/SanPham/Sua.cshtml               Trang sửa đầy đủ thông tin sản phẩm
+
+FILE SỬA (chép đè)
+  Controllers/AccountController.cs                   Đăng ký/đăng nhập/quên mật khẩu/MXH dùng PasswordHasher
+  Controllers/ThanhVienController.cs                 Đổi mật khẩu dùng PasswordHasher
+  Controllers/SellerController.cs                    Kế thừa AdminBaseController (phải đăng nhập Admin/NhanVien)
+  Views/Seller/Index.cshtml, Sua.cshtml, Hinh.cshtml Dùng _AdminLayout, bỏ thông báo trùng
+  Views/Shared/_AdminLayout.cshtml                   Thêm nút "Giá bán & ảnh" và "Loại sản phẩm" ở sidebar
+  Areas/Admin/Controllers/SanPhamController.cs       Lọc, Sửa, Xóa thật, thao tác hàng loạt
+  Areas/Admin/Views/SanPham/Index.cshtml             Checkbox chọn nhiều, radio lọc trạng thái, lọc theo loại
+
+BẮT BUỘC: THÊM FILE MỚI VÀO PROJECT
+  Cách dễ nhất: trong Visual Studio bấm "Show All Files" ở Solution Explorer, chuột phải từng
+  file mới -> "Include In Project". Hoặc thêm tay các dòng sau vào WebsiteQuanLiDienThoaiDiDong.csproj:
+
+  Trong nhóm <Compile ...>:
+    <Compile Include="Helpers\PasswordHasher.cs" />
+    <Compile Include="Areas\Admin\Controllers\LoaiSanPhamController.cs" />
+  Trong nhóm <Content ...>:
+    <Content Include="Areas\Admin\Views\LoaiSanPham\Index.cshtml" />
+    <Content Include="Areas\Admin\Views\LoaiSanPham\_Form.cshtml" />
+    <Content Include="Areas\Admin\Views\LoaiSanPham\Tao.cshtml" />
+    <Content Include="Areas\Admin\Views\LoaiSanPham\Sua.cshtml" />
+    <Content Include="Areas\Admin\Views\SanPham\Sua.cshtml" />
+
+  Sau đó Build > Rebuild Solution.
+
+LƯU Ý
+  - Mật khẩu cũ (SHA-256, ví dụ mẫu 123456) vẫn đăng nhập được và TỰ ĐỘNG đổi sang hash mới
+    ngay lần đăng nhập đầu tiên. Không cần sửa file SQL.
+  - Loại Id 1, Id 3 và loại "Máy cũ" không cho xóa (menu đang dùng), chỉ ẩn được.
+  - Sản phẩm đã có trong đơn hàng không xóa hẳn được (giữ lịch sử đơn), chỉ Ẩn.
+  - Truy cập màn hình Seller: đăng nhập Admin/NhanVien -> sidebar "Giá bán & ảnh"
+    (hoặc nút cùng tên ở trang Admin > Sản phẩm).
+
+CHƯA KIỂM TRA
+  Các file .cs đã compile thử bằng Mono: không phát sinh lỗi mới so với bản gốc. Các view .cshtml
+  và việc chạy thật với SQL Server CHƯA được chạy thử. Nếu build/chạy báo lỗi, hãy gửi lại thông báo lỗi.

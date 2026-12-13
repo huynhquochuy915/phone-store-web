@@ -2,6 +2,7 @@
 using System.Data.Entity;
 using System.Data.SqlClient;
 using System.Linq;
+using System.Web;
 using System.Web.Mvc;
 using WebsiteQuanLiDienThoaiDiDong.Helpers;
 using WebsiteQuanLiDienThoaiDiDong.Models;
@@ -20,6 +21,13 @@ namespace WebsiteQuanLiDienThoaiDiDong.Controllers
         // Bước xác nhận: nhập thông tin + chọn thanh toán + mã khuyến mãi
         public ActionResult Index()
         {
+            // vừa bấm "Mua ngay" (kể cả phải đăng nhập giữa chừng): chỉ tick đúng món đó
+            var muaNgay = Session["MuaNgayBienThe"] as int?;
+            if (muaNgay.HasValue)
+            {
+                Session.Remove("MuaNgayBienThe");
+                cart.ChiChonBienThe(muaNgay.Value);
+            }
             var gio = cart.GetCartVM().GanTrangThaiChon(db, true);
             if (gio.Items.Count == 0) return RedirectToAction("Index", "GioHang");
             if (gio.CoLoi) { TempData["Err"] = "Có sản phẩm vượt quá số lượng tồn kho, vui lòng chỉnh lại giỏ hàng"; return RedirectToAction("Index", "GioHang"); }
@@ -53,7 +61,11 @@ namespace WebsiteQuanLiDienThoaiDiDong.Controllers
             try
             {
                 var ma = string.IsNullOrWhiteSpace(vm.MaKhuyenMai) ? null : vm.MaKhuyenMai.Trim();
-                var kq = db.Database.SqlQuery<KetQuaDatHang>(
+                // tạo đơn và cộng ưu đãi hạng trong cùng một transaction: lỗi ở đâu cũng hủy toàn bộ
+                KetQuaDatHang kq;
+                using (var tx = db.Database.BeginTransaction())
+                {
+                kq = db.Database.SqlQuery<KetQuaDatHang>(
                     "EXEC sp_DatHang @NguoiDungId, @TenNguoiNhan, @SoDienThoai, @Email, @DiaChiGiao, @TinhThanh, @PhuongThucThanhToan, @MaKhuyenMai, @GhiChu",
                     new SqlParameter("@NguoiDungId", AuthHelper.UserId.Value),
                     new SqlParameter("@TenNguoiNhan", vm.TenNguoiNhan),
@@ -64,11 +76,11 @@ namespace WebsiteQuanLiDienThoaiDiDong.Controllers
                     new SqlParameter("@PhuongThucThanhToan", vm.PhuongThucThanhToan),
                     new SqlParameter("@MaKhuyenMai", (object)ma ?? DBNull.Value),
                     new SqlParameter("@GhiChu", (object)vm.GhiChu ?? DBNull.Value)
-                ).Single();
+                ).ToList().Single();
                 ApDungUuDaiHang(kq.DonHangId);
-                // TODO (TV5): gửi email xác nhận đơn tại đây
-                ApDungUuDaiHang(kq.DonHangId);
-                // TODO (TV5): gửi email xác nhận đơn tại đây
+                tx.Commit();
+                }
+                GuiMailXacNhan(kq.DonHangId);
                 if (vm.PhuongThucThanhToan == "QR")
                     return RedirectToAction("Pay", "VnPay", new { id = kq.DonHangId });   // sang trang VNPay
                 return RedirectToAction("ThanhCong", new { id = kq.DonHangId });
@@ -135,28 +147,44 @@ namespace WebsiteQuanLiDienThoaiDiDong.Controllers
             vm.TenHang = UuDaiHang.Hangs[idx].Ten;
             vm.GiamHang = UuDaiHang.Tinh(idx, gio.TongTien, vm.PhiShip, vm.TienGiam).Tong;
         }
-        // cộng ưu đãi hạng thành viên vào đơn vừa tạo (cột TienGiam). Lỗi ở đây không làm hỏng đơn hàng.
+        // cộng ưu đãi hạng thành viên vào đơn vừa tạo (cột TongThanhToan tự tính theo TienGiam)
         private void ApDungUuDaiHang(int donHangId)
+        {
+            int uid = AuthHelper.UserId.Value;
+            var d = db.Database.SqlQuery<TienDon>(
+                "SELECT TongTienHang, PhiShip, TienGiam FROM DonHang WHERE Id = @id AND NguoiDungId = @u",
+                new SqlParameter("@id", donHangId), new SqlParameter("@u", uid)).Single();
+
+            int idx = UuDaiHang.ChiSo(UuDaiHang.TichLuy(db, uid));
+            var ud = UuDaiHang.Tinh(idx, d.TongTienHang, d.PhiShip, d.TienGiam);
+            if (ud.Tong <= 0) return;
+
+            db.Database.ExecuteSqlCommand(
+                "UPDATE DonHang SET TienGiam = TienGiam + @g WHERE Id = @id AND NguoiDungId = @u",
+                new SqlParameter("@g", ud.Tong), new SqlParameter("@id", donHangId), new SqlParameter("@u", uid));
+        }
+
+        // gửi email xác nhận; lỗi gửi mail không làm hỏng đơn hàng
+        private void GuiMailXacNhan(int donHangId)
         {
             try
             {
-                int uid = AuthHelper.UserId.Value;
-                var d = db.Database.SqlQuery<TienDon>(
-                    "SELECT TongTienHang, PhiShip, TienGiam FROM DonHang WHERE Id = @id AND NguoiDungId = @u",
-                    new SqlParameter("@id", donHangId), new SqlParameter("@u", uid)).FirstOrDefault();
-                if (d == null) return;
-
-                int idx = UuDaiHang.ChiSo(UuDaiHang.TichLuy(db, uid));
-                var ud = UuDaiHang.Tinh(idx, d.TongTienHang, d.PhiShip, d.TienGiam);
-                if (ud.Tong <= 0) return;
-
+                var dh = db.DonHangs.AsNoTracking().First(d => d.Id == donHangId);
+                string shop = CauHinh.Get("TenCuaHang", "PhoneStore");
+                string tieuDe = "[" + shop + "] Xác nhận đơn hàng " + dh.MaDonHang;
+                string body = "<p>Xin chào <b>" + HttpUtility.HtmlEncode(dh.TenNguoiNhan) + "</b>,</p>"
+                    + "<p>Cửa hàng đã nhận đơn <b>" + dh.MaDonHang + "</b>. Tổng thanh toán: <b>"
+                    + (dh.TongTienHang + dh.PhiShip - dh.TienGiam).ToString("N0") + "đ</b>.</p>"
+                    + (dh.PhuongThucThanhToan == "QR" ? "<p>Vui lòng hoàn tất thanh toán qua VNPay để đơn được xử lý.</p>" : "");
+                string loi;
+                bool ok = EmailHelper.Send(dh.Email, tieuDe, body, out loi);
+                if (loi != null && loi.Length > 300) loi = loi.Substring(0, 300);
                 db.Database.ExecuteSqlCommand(
-                    @"UPDATE DonHang SET TienGiam = TienGiam + @g WHERE Id = @id AND NguoiDungId = @u;
-              IF COLUMNPROPERTY(OBJECT_ID('DonHang'), 'TongThanhToan', 'IsComputed') = 0
-                  UPDATE DonHang SET TongThanhToan = TongTienHang + PhiShip - TienGiam WHERE Id = @id;",
-                    new SqlParameter("@g", ud.Tong), new SqlParameter("@id", donHangId), new SqlParameter("@u", uid));
+                    "INSERT INTO NhatKyEmail (DonHangId, EmailNhan, TieuDe, TrangThai, ThongBaoLoi) VALUES (@d, @e, @t, @s, @l)",
+                    new SqlParameter("@d", donHangId), new SqlParameter("@e", dh.Email), new SqlParameter("@t", tieuDe),
+                    new SqlParameter("@s", ok ? "ThanhCong" : "ThatBai"), new SqlParameter("@l", (object)loi ?? DBNull.Value));
             }
-            catch { }
+            catch (Exception ex) { System.Diagnostics.Trace.TraceError(ex.ToString()); }
         }
         private decimal TinhPhiShip(string tinh)
         {

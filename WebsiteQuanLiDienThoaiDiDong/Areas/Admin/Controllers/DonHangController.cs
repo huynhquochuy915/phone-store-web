@@ -13,7 +13,7 @@ namespace WebsiteQuanLiDienThoaiDiDong.Areas.Admin.Controllers
     {
         private readonly QL_DienThoaiEntities db = new QL_DienThoaiEntities();
         private const int PageSize = 15;
-        private static readonly string[] TrangThaiHopLe = { "ChoXacNhan", "DaXacNhan", "DangGiao", "HoanTat", "DaHuy" };
+        private static readonly string[] TrangThaiHopLe = { "ChoXacNhan", "DaXacNhan", "DangGiao", "HoanTat", "DaHuy", "TraHang" };
 
         // ---------- nhãn hiển thị ----------
         public static string NhanThanhToan(string t)
@@ -22,7 +22,8 @@ namespace WebsiteQuanLiDienThoaiDiDong.Areas.Admin.Controllers
             {
                 case "ChuaThanhToan": return "Chưa thanh toán";
                 case "DaThanhToan": return "Đã thanh toán";
-                case "HoanTien": return "Cần hoàn tiền";
+                case "ChoHoanTien": return "Chờ hoàn tiền";
+                case "HoanTien": return "Đã hoàn tiền";
                 default: return t;
             }
         }
@@ -31,7 +32,8 @@ namespace WebsiteQuanLiDienThoaiDiDong.Areas.Admin.Controllers
             switch (t)
             {
                 case "DaThanhToan": return "green";
-                case "HoanTien": return "red";
+                case "ChoHoanTien": return "red";
+                case "HoanTien": return "blue";
                 default: return "amber";
             }
         }
@@ -178,6 +180,14 @@ namespace WebsiteQuanLiDienThoaiDiDong.Areas.Admin.Controllers
             }
             ghiChu = string.IsNullOrWhiteSpace(ghiChu) ? null : ghiChu.Trim();
             if (ghiChu != null && ghiChu.Length > 200) ghiChu = ghiChu.Substring(0, 200);
+            if (trangThaiMoi == "TraHang" && ghiChu == null)
+            {
+                TempData["Err"] = "Vui lòng ghi lý do trả hàng vào ô ghi chú.";
+                return RedirectToAction("ChiTiet", new { id });
+            }
+            if (trangThaiMoi == "DaHuy" && ghiChu == null
+                && db.DonHangs.Any(d => d.Id == id && d.TrangThai == "DangGiao"))
+                ghiChu = "Giao hàng thất bại";
 
             try
             {
@@ -211,6 +221,29 @@ namespace WebsiteQuanLiDienThoaiDiDong.Areas.Admin.Controllers
                     new SqlParameter("@NguoiXacNhanId", AuthHelper.UserId.Value),
                     new SqlParameter("@MaGiaoDich", (object)maGiaoDich ?? DBNull.Value));
                 TempData["Msg"] = "Đã xác nhận nhận tiền cho đơn hàng.";
+            }
+            catch (Exception ex) { TempData["Err"] = LoiSql(ex); }
+            return RedirectToAction("ChiTiet", new { id });
+        }
+
+        // ===== 4b. XÁC NHẬN ĐÃ HOÀN TIỀN (chỉ Admin) =====
+        [HttpPost, ValidateAntiForgeryToken, RequireRole("Admin")]
+        public ActionResult XacNhanHoanTien(int id, string maGiaoDich)
+        {
+            maGiaoDich = (maGiaoDich ?? "").Trim();
+            if (maGiaoDich.Length == 0 || maGiaoDich.Length > 50)
+            {
+                TempData["Err"] = "Nhập mã giao dịch hoàn tiền (tối đa 50 ký tự).";
+                return RedirectToAction("ChiTiet", new { id });
+            }
+            try
+            {
+                db.Database.ExecuteSqlCommand(
+                    "EXEC sp_XacNhanHoanTien @DonHangId, @NguoiXacNhanId, @GhiChu",
+                    new SqlParameter("@DonHangId", id),
+                    new SqlParameter("@NguoiXacNhanId", AuthHelper.UserId.Value),
+                    new SqlParameter("@GhiChu", "Đã hoàn tiền cho khách, mã GD: " + maGiaoDich));
+                TempData["Msg"] = "Đã ghi nhận hoàn tiền.";
             }
             catch (Exception ex) { TempData["Err"] = LoiSql(ex); }
             return RedirectToAction("ChiTiet", new { id });
@@ -354,6 +387,7 @@ namespace WebsiteQuanLiDienThoaiDiDong.Areas.Admin.Controllers
             get
             {
                 var ds = new List<HanhDongVM>();
+                bool qrChuaTra = PhuongThuc == "QR" && TrangThaiThanhToan != "DaThanhToan";
                 var huy = new HanhDongVM { Ma = "DaHuy", Ten = "Hủy đơn", Icon = "bi-x-circle", Css = "btn-outline-danger" };
                 switch (TrangThai)
                 {
@@ -365,8 +399,15 @@ namespace WebsiteQuanLiDienThoaiDiDong.Areas.Admin.Controllers
                         ds.Add(huy); break;
                     case "DangGiao":
                         ds.Add(new HanhDongVM { Ma = "HoanTat", Ten = "Hoàn tất (đã giao thành công)", Icon = "bi-bag-check", Css = "btn-success" });
+                        ds.Add(new HanhDongVM { Ma = "DaHuy", Ten = "Giao thất bại (hủy đơn)", Icon = "bi-x-circle", Css = "btn-outline-danger" });
+                        break;
+                    case "HoanTat":
+                        if (NgayGiaoXong.HasValue && (DateTime.Today - NgayGiaoXong.Value.Date).Days <= 7)
+                            ds.Add(new HanhDongVM { Ma = "TraHang", Ten = "Nhận trả hàng", Icon = "bi-arrow-counterclockwise", Css = "btn-outline-danger" });
                         break;
                 }
+                // đơn QR chưa thu tiền thì chỉ được hủy
+                if (qrChuaTra) ds.RemoveAll(x => x.Ma != "DaHuy" && x.Ma != "TraHang");
                 return ds;
             }
         }

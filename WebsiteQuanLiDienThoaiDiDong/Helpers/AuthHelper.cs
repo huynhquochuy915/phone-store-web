@@ -50,7 +50,7 @@ namespace WebsiteQuanLiDienThoaiDiDong.Helpers
         public override void OnActionExecuting(ActionExecutingContext ctx)
         {
             if (!AuthHelper.IsLoggedIn)
-                ctx.Result = new RedirectResult("~/TaiKhoan/DangNhap?returnUrl=" +
+                ctx.Result = new RedirectResult("~/Account/Login?returnUrl=" +
                     HttpUtility.UrlEncode(ctx.HttpContext.Request.RawUrl));
             else if (!_roles.Contains(AuthHelper.VaiTro))
                 ctx.Result = new HttpStatusCodeResult(403, "Bạn không có quyền truy cập");

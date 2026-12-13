@@ -1,15 +1,12 @@
 ﻿@model WebsiteQuanLiDienThoaiDiDong.Models.SanPham
 
 @{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
     ViewBag.Title = "Hinh";
 }
 
 <h2>Hình ảnh: @Model.TenSanPham</h2>
 
-@if (TempData["Msg"] != null)
-{
-    <div class="alert alert-success">@TempData["Msg"]</div>
-}
 @if (TempData["Loi"] != null)
 {
     <div class="alert alert-danger">@TempData["Loi"]</div>

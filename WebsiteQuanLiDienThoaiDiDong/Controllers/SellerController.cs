@@ -9,7 +9,7 @@ using WebsiteQuanLiDienThoaiDiDong.Models;
 
 namespace WebsiteQuanLiDienThoaiDiDong.Controllers
 {
-    public class SellerController : Controller
+    public class SellerController : WebsiteQuanLiDienThoaiDiDong.Areas.Admin.Controllers.AdminBaseController
     {
         private readonly QL_DienThoaiEntities csdl = new QL_DienThoaiEntities();
         private static readonly string[] DuoiAnhHopLe = { ".jpg", ".jpeg", ".png", ".webp" };
@@ -35,38 +35,18 @@ namespace WebsiteQuanLiDienThoaiDiDong.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public ActionResult Sua(int id, decimal giaBan, int soLuongTon)
+        public ActionResult Sua(int id, decimal giaBan)
         {
             var bienThe = csdl.BienTheSanPhams.Find(id);
             if (bienThe == null) return HttpNotFound();
 
-            // database có ràng buộc: 0 < GiaBan <= GiaGoc và SoLuongTon >= 0
+            // database có ràng buộc: 0 < GiaBan <= GiaGoc. Tồn kho chỉ đổi qua phiếu nhập/xuất kho
             if (giaBan <= 0 || giaBan > bienThe.GiaGoc)
             {
                 TempData["Loi"] = "Giá bán phải lớn hơn 0 và không vượt quá giá gốc (" + bienThe.GiaGoc.ToString("N0") + " đ).";
                 return RedirectToAction("Sua", new { id });
             }
-            if (soLuongTon < 0)
-            {
-                TempData["Loi"] = "Số lượng tồn không được âm.";
-                return RedirectToAction("Sua", new { id });
-            }
-
-            // ghi lịch sử tồn kho để tổng lịch sử luôn khớp SoLuongTon
-            int chenhLech = soLuongTon - bienThe.SoLuongTon;
-            if (chenhLech != 0)
-            {
-                csdl.Set<LichSuTonKho>().Add(new LichSuTonKho
-                {
-                    BienTheId = id,
-                    SoLuongThayDoi = chenhLech,
-                    LyDo = "Người bán điều chỉnh tồn kho",
-                    NgayTao = DateTime.Now
-                });
-            }
-
             bienThe.GiaBan = giaBan;
-            bienThe.SoLuongTon = soLuongTon;
             csdl.SaveChanges();
 
             TempData["Msg"] = "Đã cập nhật sản phẩm.";

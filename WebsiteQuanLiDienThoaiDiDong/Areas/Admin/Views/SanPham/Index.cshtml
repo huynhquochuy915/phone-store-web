@@ -3,62 +3,127 @@
     ViewBag.Title = "Sản phẩm";
     var noImg = Url.Content("~/Content/images/no-image.png");
     int page = (int)ViewBag.Page, soTrang = (int)ViewBag.SoTrang;
+    string tt = (string)ViewBag.Tt ?? "";
+    int? loaiId = (int?)ViewBag.LoaiId;
+    var loais = (List<LoaiSanPham>)ViewBag.Loais;
 }
 
-<div class="d-flex justify-content-between mb-3">
-    <form method="get" class="d-flex gap-2">
-        <input type="text" name="q" value="@ViewBag.Q" class="form-control" placeholder="Tìm tên sản phẩm..." />
-        <button class="btn btn-outline-secondary">Tìm</button>
-    </form>
+<form method="get" class="adm-card p-3 mb-3">
+    <div class="row g-2 align-items-center">
+        <div class="col-md-3">
+            <input type="text" name="q" value="@ViewBag.Q" class="form-control" placeholder="Tìm tên sản phẩm..." />
+        </div>
+        <div class="col-md-3">
+            <select name="loaiId" class="form-select">
+                <option value="">Tất cả loại</option>
+                @foreach (var l in loais)
+                {
+                    <option value="@l.Id" @(loaiId == l.Id ? "selected" : "")>@l.TenLoai</option>
+                }
+            </select>
+        </div>
+        <div class="col-md-4">
+            <div class="form-check form-check-inline">
+                <input class="form-check-input" type="radio" name="tt" id="tt0" value="" @(tt == "" ? "checked" : "") />
+                <label class="form-check-label" for="tt0">Tất cả</label>
+            </div>
+            <div class="form-check form-check-inline">
+                <input class="form-check-input" type="radio" name="tt" id="tt1" value="ban" @(tt == "ban" ? "checked" : "") />
+                <label class="form-check-label" for="tt1">Đang bán</label>
+            </div>
+            <div class="form-check form-check-inline">
+                <input class="form-check-input" type="radio" name="tt" id="tt2" value="an" @(tt == "an" ? "checked" : "") />
+                <label class="form-check-label" for="tt2">Đã ẩn</label>
+            </div>
+        </div>
+        <div class="col-md-2 d-flex gap-2">
+            <button class="btn btn-outline-secondary">Lọc</button>
+        </div>
+    </div>
+</form>
+
+<div class="d-flex justify-content-between mb-2">
+    <a class="btn btn-outline-primary" href="@Url.Action("Index", "Seller", new { area = "" })"><i class="bi bi-currency-dollar"></i> Giá bán &amp; ảnh</a>
     <a class="btn btn-brand" href="@Url.Action("Tao")"><i class="bi bi-plus-lg"></i> Thêm sản phẩm</a>
 </div>
 
-<div class="adm-card">
-    <table class="table align-middle mb-0">
-        <thead>
-            <tr><th>Sản phẩm</th><th>Loại</th><th>Hãng</th><th>Biến thể</th><th>Tồn</th><th>Trạng thái</th><th></th></tr>
-        </thead>
-        <tbody>
-            @foreach (var s in Model)
-            {
+@using (Html.BeginForm("HangLoat", "SanPham", new { area = "Admin" }, FormMethod.Post))
+{
+    @Html.AntiForgeryToken()
+
+    <div class="d-flex gap-2 mb-2 align-items-center">
+        <span class="text-muted">Với các mục đã chọn:</span>
+        <button type="submit" name="hanhDong" value="an" class="btn btn-sm btn-outline-secondary">Ẩn</button>
+        <button type="submit" name="hanhDong" value="hien" class="btn btn-sm btn-outline-secondary">Hiện</button>
+        @if (WebsiteQuanLiDienThoaiDiDong.Helpers.AuthHelper.VaiTro == "Admin")
+        {
+            <button type="submit" name="hanhDong" value="xoa" class="btn btn-sm btn-outline-danger"
+                    onclick="return confirm('Xóa hẳn các sản phẩm đã chọn? Sản phẩm đã có trong đơn hàng sẽ được giữ lại.');">Xóa</button>
+        }
+    </div>
+
+    <div class="adm-card">
+        <table class="table align-middle mb-0">
+            <thead>
                 <tr>
-                    <td>
-                        <img src="@(s.Anh != null ? Url.Content("~" + s.Anh) : noImg)" style="width:44px;height:44px;object-fit:contain"
-                             onerror="this.onerror=null;this.src='@noImg'" />
-                        @s.Ten
-                    </td>
-                    <td>@s.Loai</td>
-                    <td>@s.ThuongHieu</td>
-                    <td>@s.SoBienThe</td>
-                    <td>@s.TongTon</td>
-                    <td>@if (s.HienThi)
-                    {<span class="badge bg-success">Đang bán</span> }
-                    else
-                    { <span class="badge bg-secondary">Đã ẩn</span>}</td>
-                    <td>
-                        @using (Html.BeginForm("DoiTrangThai", "SanPham", new { area = "Admin", id = s.Id }, FormMethod.Post))
-                        {
-                            @Html.AntiForgeryToken()
-                            <button class="btn btn-sm btn-outline-secondary">@(s.HienThi ? "Ẩn" : "Hiện")</button>
-                        }
-                    </td>
+                    <th style="width:36px"><input type="checkbox" id="chkAll" class="form-check-input" /></th>
+                    <th>Sản phẩm</th><th>Loại</th><th>Hãng</th><th>Biến thể</th><th>Tồn</th><th>Trạng thái</th><th></th>
                 </tr>
-            }
-            @if (!Model.Any())
-            {
-                <tr><td colspan="7" class="text-center text-muted py-4">Chưa có sản phẩm.</td></tr>
+            </thead>
+            <tbody>
+                @foreach (var s in Model)
+                {
+                    <tr>
+                        <td><input type="checkbox" name="ids" value="@s.Id" class="form-check-input" /></td>
+                        <td>
+                            <img src="@(s.Anh != null ? Url.Content("~" + s.Anh) : noImg)" style="width:44px;height:44px;object-fit:contain"
+                                 onerror="this.onerror=null;this.src='@noImg'" />
+                            @s.Ten
+                        </td>
+                        <td>@s.Loai</td>
+                        <td>@s.ThuongHieu</td>
+                        <td>@s.SoBienThe</td>
+                        <td>@s.TongTon</td>
+                        <td>
+                            @if (s.HienThi) { <span class="badge bg-success">Đang bán</span> }
+                            else { <span class="badge bg-secondary">Đã ẩn</span> }
+                        </td>
+                        <td class="text-nowrap">
+                            <a class="btn btn-sm btn-outline-primary" href="@Url.Action("Sua", new { id = s.Id })">Sửa</a>
+                            <button type="submit" class="btn btn-sm btn-outline-secondary"
+                                    formaction="@Url.Action("DoiTrangThai", "SanPham", new { area = "Admin", id = s.Id })">@(s.HienThi ? "Ẩn" : "Hiện")</button>
+                            @if (WebsiteQuanLiDienThoaiDiDong.Helpers.AuthHelper.VaiTro == "Admin")
+                            {
+                                <button type="submit" class="btn btn-sm btn-outline-danger"
+                                        formaction="@Url.Action("Xoa", "SanPham", new { area = "Admin", id = s.Id })"
+                                        onclick="return confirm('Xóa sản phẩm này?');">Xóa</button>
+                            }
+                        </td>
+                    </tr>
+                }
+                @if (!Model.Any())
+                {
+                    <tr><td colspan="8" class="text-center text-muted py-4">Chưa có sản phẩm.</td></tr>
+                }
+            </tbody>
+        </table>
+    </div>
 }
-        </tbody>
-    </table>
-</div>
 
 @if (soTrang > 1)
 {
     <div class="d-flex gap-2 mt-3 align-items-center">
         @if (page > 1)
-        {<a class="btn btn-sm btn-outline-secondary" href="@Url.Action("Index", new { q = ViewBag.Q, page = page - 1 })">‹ Trước</a>}
+        {<a class="btn btn-sm btn-outline-secondary" href="@Url.Action("Index", new { q = ViewBag.Q, tt = tt, loaiId = loaiId, page = page - 1 })">‹ Trước</a>}
         <span class="text-muted">Trang @page / @soTrang</span>
         @if (page < soTrang)
-        {<a class="btn btn-sm btn-outline-secondary" href="@Url.Action("Index", new { q = ViewBag.Q, page = page + 1 })">Sau ›</a>}
+        {<a class="btn btn-sm btn-outline-secondary" href="@Url.Action("Index", new { q = ViewBag.Q, tt = tt, loaiId = loaiId, page = page + 1 })">Sau ›</a>}
     </div>
 }
+
+<script>
+    document.getElementById('chkAll').addEventListener('change', function () {
+        var all = this;
+        document.querySelectorAll('input[name="ids"]').forEach(function (c) { c.checked = all.checked; });
+    });
+</script>

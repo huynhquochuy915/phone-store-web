@@ -15,8 +15,7 @@ namespace WebsiteQuanLiDienThoaiDiDong.Controllers
 
         private bool LaAdmin()
         {
-            return Session["VaiTroId"] != null
-                && Convert.ToInt32(Session["VaiTroId"]) == 1;
+            return WebsiteQuanLiDienThoaiDiDong.Helpers.AuthHelper.VaiTro == "Admin";
         }
 
         private ActionResult KiemTraAdmin()

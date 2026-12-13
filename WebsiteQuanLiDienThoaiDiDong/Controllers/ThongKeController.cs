@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Web.Mvc;
+using WebsiteQuanLiDienThoaiDiDong.Helpers;
 using WebsiteQuanLiDienThoaiDiDong.Models;
 
 namespace WebsiteQuanLiDienThoaiDiDong.Areas.Admin.Controllers
@@ -9,7 +10,15 @@ namespace WebsiteQuanLiDienThoaiDiDong.Areas.Admin.Controllers
     public class ThongKeController : AdminBaseController
     {
         private readonly QL_DienThoaiEntities db = new QL_DienThoaiEntities();
-        private static readonly string[] TatCaTrangThai = { "ChoXacNhan", "DaXacNhan", "DangGiao", "HoanTat", "DaHuy" };
+
+        // thống kê doanh thu chỉ dành cho Admin; nhân viên được chuyển sang trang đơn hàng
+        protected override void OnActionExecuting(ActionExecutingContext filterContext)
+        {
+            base.OnActionExecuting(filterContext);
+            if (filterContext.Result == null && AuthHelper.VaiTro != "Admin")
+                filterContext.Result = RedirectToAction("Index", "DonHang", new { area = "Admin" });
+        }
+        private static readonly string[] TatCaTrangThai = { "ChoXacNhan", "DaXacNhan", "DangGiao", "HoanTat", "DaHuy", "TraHang" };
 
         public static string NhanTrangThai(string tt)
         {
@@ -20,6 +29,7 @@ namespace WebsiteQuanLiDienThoaiDiDong.Areas.Admin.Controllers
                 case "DangGiao": return "Đang giao";
                 case "HoanTat": return "Hoàn tất";
                 case "DaHuy": return "Đã hủy";
+                case "TraHang": return "Trả hàng";
                 default: return tt;
             }
         }

@@ -1,6 +1,7 @@
 ﻿@model WebsiteQuanLiDienThoaiDiDong.Models.BienTheSanPham
 
 @{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
     ViewBag.Title = "Sua";
 }
 
@@ -24,7 +25,10 @@
 
     <div class="mb-3">
         <label class="form-label">Số lượng tồn kho</label>
-        <input type="number" name="soLuongTon" class="form-control" min="0" value="@Model.SoLuongTon" required />
+        <div>
+            <strong>@Model.SoLuongTon</strong>.
+            <a href="@Url.Action("PhieuKho", "Kho", new { area = "Admin", bienTheId = Model.Id, loai = "Nhap" })">Lập phiếu nhập / xuất kho</a>
+        </div>
     </div>
 
     <button type="submit" class="btn btn-primary">Lưu</button>

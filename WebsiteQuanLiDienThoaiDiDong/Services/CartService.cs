@@ -93,6 +93,17 @@ namespace WebsiteQuanLiDienThoaiDiDong.Services
             return null;
         }
 
+        // "Mua ngay": chỉ tick dòng của biến thể này, các món khác vẫn nằm trong giỏ
+        public void ChiChonBienThe(int bienTheId)
+        {
+            var cart = GetCart(false);
+            if (cart == null) return;
+            if (!db.GioHangChiTiets.Any(x => x.GioHangId == cart.Id && x.BienTheId == bienTheId)) return;
+            db.Database.ExecuteSqlCommand(
+                "UPDATE GioHangChiTiet SET DuocChon = CASE WHEN BienTheId = @p0 THEN 1 ELSE 0 END WHERE GioHangId = @p1",
+                bienTheId, cart.Id);
+        }
+
         public void RemoveItem(int lineId)
         {
             var cart = GetCart(false);

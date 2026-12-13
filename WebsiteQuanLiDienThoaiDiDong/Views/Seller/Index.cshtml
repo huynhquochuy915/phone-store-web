@@ -1,16 +1,13 @@
 ﻿@model IEnumerable<WebsiteQuanLiDienThoaiDiDong.Models.BienTheSanPham>
 
 @{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
     ViewBag.Title = "Quản lý sản phẩm";
     int soLuongSapHet = Model.Count(b => b.SoLuongTon <= b.NguongCanhBao);
 }
 
 <h2>Quản lý sản phẩm</h2>
 
-@if (TempData["Msg"] != null)
-{
-    <div class="alert alert-success">@TempData["Msg"]</div>
-}
 
 @if (soLuongSapHet > 0)
 {

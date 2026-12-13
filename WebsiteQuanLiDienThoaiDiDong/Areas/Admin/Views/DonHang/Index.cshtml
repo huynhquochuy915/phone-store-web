@@ -7,7 +7,8 @@
         new { Ma = "DaXacNhan", Ten = "Đã xác nhận" },
         new { Ma = "DangGiao", Ten = "Đang giao" },
         new { Ma = "HoanTat", Ten = "Hoàn tất" },
-        new { Ma = "DaHuy", Ten = "Đã hủy" }
+        new { Ma = "DaHuy", Ten = "Đã hủy" },
+        new { Ma = "TraHang", Ten = "Trả hàng" }
     };
 }
 
@@ -33,7 +34,8 @@
                 <option value="">Tất cả</option>
                 <option value="ChuaThanhToan" @(Model.ThanhToan == "ChuaThanhToan" ? "selected" : "")>Chưa thanh toán</option>
                 <option value="DaThanhToan" @(Model.ThanhToan == "DaThanhToan" ? "selected" : "")>Đã thanh toán</option>
-                <option value="HoanTien" @(Model.ThanhToan == "HoanTien" ? "selected" : "")>Cần hoàn tiền</option>
+                <option value="ChoHoanTien" @(Model.ThanhToan == "ChoHoanTien" ? "selected" : "")>Chờ hoàn tiền</option>
+                <option value="HoanTien" @(Model.ThanhToan == "HoanTien" ? "selected" : "")>Đã hoàn tiền</option>
             </select>
         </div>
         <div>

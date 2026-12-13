@@ -1,0 +1,557 @@
+--- a/Controllers/AccountController.cs
++++ b/Controllers/AccountController.cs
+@@ -16,20 +16,6 @@
+         // GET: Account
+         private QL_DienThoaiEntities db = new QL_DienThoaiEntities();
+ 
+-        //hàm hỗ trợ mã hóa mật khẩu
+-        private string ComputeSha256Hash(string input)
+-        {
+-            using (SHA256 sha256Hash = SHA256.Create())
+-            {
+-                byte[] bytes = sha256Hash.ComputeHash(System.Text.Encoding.UTF8.GetBytes(input));
+-                StringBuilder builder = new StringBuilder();
+-                for (int i = 0; i < bytes.Length; i++)
+-                {
+-                    builder.Append(bytes[i].ToString("x2"));
+-                }
+-                return builder.ToString();
+-            }
+-        }
+         // Phần ĐĂNG KÝ
+         [HttpGet]
+         public ActionResult Register(string returnUrl = null)
+@@ -70,7 +56,7 @@
+                     HoTen = model.HoTen,
+                     Email = model.Email,
+                     SoDienThoai = model.SoDienThoai,
+-                    MatKhauHash = ComputeSha256Hash(model.MatKhauHash)
++                    MatKhauHash = PasswordHasher.Hash(model.MatKhauHash)
+                 };
+                 Session["pendingRegReturn"] = returnUrl;
+ 
+@@ -166,17 +152,19 @@
+                 return View(); 
+             }
+ 
+-            // Mã hóa mật khẩu người dùng nhập để so sánh
+-            string hashedPassword = ComputeSha256Hash(matKhau);
+-
+-
+             var taiKhoan = email.Trim();
+-            var user = db.NguoiDungs.Include("VaiTro").FirstOrDefault(u =>
+-                (u.Email == taiKhoan || u.SoDienThoai == taiKhoan) &&
+-                u.MatKhauHash == hashedPassword && u.TrangThai);
++            var ungVien = db.NguoiDungs.Include("VaiTro")
++                .Where(u => (u.Email == taiKhoan || u.SoDienThoai == taiKhoan) && u.TrangThai)
++                .ToList();
++            var user = ungVien.FirstOrDefault(u => PasswordHasher.Verify(matKhau, u.MatKhauHash));
+ 
+             if (user != null)
+             {
++                if (PasswordHasher.NeedsRehash(user.MatKhauHash))   // tài khoản cũ (SHA-256) -> nâng cấp lên hash có salt
++                {
++                    user.MatKhauHash = PasswordHasher.Hash(matKhau);
++                    db.SaveChanges();
++                }
+                 AuthHelper.SignIn(user, db);          // lưu UserId, HoTen, VaiTro và gộp giỏ hàng
+                 Session["VaiTroId"] = user.VaiTroId;  // giữ lại cho code cũ nếu có chỗ dùng
+                 Session["Email"] = user.Email;
+@@ -307,7 +295,7 @@
+             var user = db.NguoiDungs.FirstOrDefault(u => u.Email == email && u.TrangThai);
+             if (user == null) { ModelState.AddModelError("", "Tài khoản không tồn tại."); return View(); }
+ 
+-            user.MatKhauHash = ComputeSha256Hash(matKhauMoi);
++            user.MatKhauHash = PasswordHasher.Hash(matKhauMoi);
+             db.SaveChanges();
+ 
+             Session.Remove("resetEmail");
+@@ -356,7 +344,7 @@
+                     HoTen = hoTen,
+                     Email = email,
+                     SoDienThoai = null,
+-                    MatKhauHash = ComputeSha256Hash(Guid.NewGuid().ToString("N")),   // mật khẩu ngẫu nhiên, khách đăng nhập bằng mạng xã hội
++                    MatKhauHash = PasswordHasher.Hash(Guid.NewGuid().ToString("N")),   // mật khẩu ngẫu nhiên, khách đăng nhập bằng mạng xã hội
+                     VaiTroId = 3,
+                     TrangThai = true,
+                     NgayTao = DateTime.Now
+--- a/Controllers/ThanhVienController.cs
++++ b/Controllers/ThanhVienController.cs
+@@ -119,17 +119,6 @@
+             return s.Length >= 7 ? s.Substring(0, 3) + "*****" + s.Substring(s.Length - 2) : s;
+         }
+ 
+-        private static string Hash(string input)
+-        {
+-            using (var sha = SHA256.Create())
+-            {
+-                var b = sha.ComputeHash(Encoding.UTF8.GetBytes(input));
+-                var sb = new StringBuilder();
+-                foreach (var x in b) sb.Append(x.ToString("x2"));
+-                return sb.ToString();
+-            }
+-        }
+-
+         private TongQuanVM Build(bool day)
+         {
+             var u = db.NguoiDungs.Find(Uid);
+@@ -278,11 +267,11 @@
+         public ActionResult DoiMatKhau(string matKhauCu, string matKhauMoi, string xacNhan)
+         {
+             var u = db.NguoiDungs.Find(Uid);
+-            if (string.IsNullOrEmpty(matKhauCu) || Hash(matKhauCu) != u.MatKhauHash)
++            if (string.IsNullOrEmpty(matKhauCu) || !PasswordHasher.Verify(matKhauCu, u.MatKhauHash))
+             { TempData["Err"] = "Mật khẩu hiện tại không đúng. Đăng nhập bằng Google/Facebook thì hãy dùng \"Quên mật khẩu\" để tạo mật khẩu."; return RedirectToAction("ThongTin"); }
+             if (string.IsNullOrEmpty(matKhauMoi) || matKhauMoi.Length < 6) { TempData["Err"] = "Mật khẩu mới phải có ít nhất 6 ký tự."; return RedirectToAction("ThongTin"); }
+             if (matKhauMoi != xacNhan) { TempData["Err"] = "Mật khẩu xác nhận không khớp."; return RedirectToAction("ThongTin"); }
+-            u.MatKhauHash = Hash(matKhauMoi);
++            u.MatKhauHash = PasswordHasher.Hash(matKhauMoi);
+             db.SaveChanges();
+             TempData["Msg"] = "Đã đổi mật khẩu.";
+             return RedirectToAction("ThongTin");
+--- a/Controllers/SellerController.cs
++++ b/Controllers/SellerController.cs
+@@ -9,7 +9,7 @@
+ 
+ namespace WebsiteQuanLiDienThoaiDiDong.Controllers
+ {
+-    public class SellerController : Controller
++    public class SellerController : WebsiteQuanLiDienThoaiDiDong.Areas.Admin.Controllers.AdminBaseController
+     {
+         private readonly QL_DienThoaiEntities csdl = new QL_DienThoaiEntities();
+         private static readonly string[] DuoiAnhHopLe = { ".jpg", ".jpeg", ".png", ".webp" };
+--- a/Views/Seller/Index.cshtml
++++ b/Views/Seller/Index.cshtml
+@@ -1,16 +1,13 @@
+ ﻿@model IEnumerable<WebsiteQuanLiDienThoaiDiDong.Models.BienTheSanPham>
+ 
+ @{
++    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+     ViewBag.Title = "Quản lý sản phẩm";
+     int soLuongSapHet = Model.Count(b => b.SoLuongTon <= b.NguongCanhBao);
+ }
+ 
+ <h2>Quản lý sản phẩm</h2>
+ 
+-@if (TempData["Msg"] != null)
+-{
+-    <div class="alert alert-success">@TempData["Msg"]</div>
+-}
+ 
+ @if (soLuongSapHet > 0)
+ {
+--- a/Views/Seller/Sua.cshtml
++++ b/Views/Seller/Sua.cshtml
+@@ -1,6 +1,7 @@
+ ﻿@model WebsiteQuanLiDienThoaiDiDong.Models.BienTheSanPham
+ 
+ @{
++    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+     ViewBag.Title = "Sua";
+ }
+ 
+--- a/Views/Seller/Hinh.cshtml
++++ b/Views/Seller/Hinh.cshtml
+@@ -1,15 +1,12 @@
+ ﻿@model WebsiteQuanLiDienThoaiDiDong.Models.SanPham
+ 
+ @{
++    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+     ViewBag.Title = "Hinh";
+ }
+ 
+ <h2>Hình ảnh: @Model.TenSanPham</h2>
+ 
+-@if (TempData["Msg"] != null)
+-{
+-    <div class="alert alert-success">@TempData["Msg"]</div>
+-}
+ @if (TempData["Loi"] != null)
+ {
+     <div class="alert alert-danger">@TempData["Loi"]</div>
+--- a/Views/Shared/_AdminLayout.cshtml
++++ b/Views/Shared/_AdminLayout.cshtml
+@@ -29,6 +29,8 @@
+             <a class="@(ctl == "kho" && act != "lichsu" ? "active" : "")" href="@Url.Action("Index", "Kho", new { area = "Admin" })"><i class="bi bi-box-seam"></i> Tồn kho</a>
+             <a class="@(ctl == "kho" && act == "lichsu" ? "active" : "")" href="@Url.Action("LichSu", "Kho", new { area = "Admin" })"><i class="bi bi-clock-history"></i> Lịch sử xuất nhập</a>
+             <a class="@(ctl == "sanpham" ? "active" : "")" href="@Url.Action("Index", "SanPham", new { area = "Admin" })"><i class="bi bi-phone"></i> Sản phẩm</a>
++            <a class="@(ctl == "seller" ? "active" : "")" href="@Url.Action("Index", "Seller", new { area = "" })"><i class="bi bi-currency-dollar"></i> Giá bán &amp; ảnh</a>
++            <a class="@(ctl == "loaisanpham" ? "active" : "")" href="@Url.Action("Index", "LoaiSanPham", new { area = "Admin" })"><i class="bi bi-tags"></i> Loại sản phẩm</a>
+             @if (AuthHelper.VaiTro == "Admin")
+             {
+                 <a class="@(ctl == "khuyenmai" ? "active" : "")" href="@Url.Action("Index", "KhuyenMai", new { area = "" })"><i class="bi bi-percent"></i> Khuyến mãi</a>
+--- a/Areas/Admin/Controllers/SanPhamController.cs
++++ b/Areas/Admin/Controllers/SanPhamController.cs
+@@ -1,5 +1,7 @@
+ ﻿using System;
+ using System.Collections.Generic;
++using System.Data.Entity;
++using System.Data.SqlClient;
+ using System.ComponentModel.DataAnnotations;
+ using System.IO;
+ using System.Linq;
+@@ -16,7 +18,7 @@
+         private static readonly string[] DuoiAnh = { ".jpg", ".jpeg", ".png", ".webp" };
+ 
+         // ===== DANH SÁCH =====
+-        public ActionResult Index(string q, int page = 1)
++        public ActionResult Index(string q, string tt, int? loaiId, int page = 1)
+         {
+             var query = db.SanPhams.AsQueryable();
+             if (!string.IsNullOrWhiteSpace(q))
+@@ -24,6 +26,14 @@
+                 var tk = q.Trim();
+                 query = query.Where(s => s.TenSanPham.Contains(tk));
+             }
++            if (tt == "ban") query = query.Where(s => s.HienThi);
++            else if (tt == "an") query = query.Where(s => !s.HienThi);
++            if (loaiId.HasValue)
++            {
++                var lid = loaiId.Value;
++                query = query.Where(s => s.LoaiId == lid);
++            }
++
+             int tong = query.Count();
+             int soTrang = Math.Max(1, (int)Math.Ceiling(tong / (double)PageSize));
+             page = Math.Max(1, Math.Min(page, soTrang));
+@@ -42,7 +52,9 @@
+                     TongTon = s.BienTheSanPhams.Sum(b => (int?)b.SoLuongTon) ?? 0
+                 }).ToList();
+ 
+-            ViewBag.Q = q; ViewBag.Page = page; ViewBag.SoTrang = soTrang;
++            ViewBag.Q = q; ViewBag.Tt = tt; ViewBag.LoaiId = loaiId;
++            ViewBag.Page = page; ViewBag.SoTrang = soTrang;
++            ViewBag.Loais = db.LoaiSanPhams.OrderBy(x => x.TenLoai).ToList();
+             return View(ds);
+         }
+ 
+@@ -167,9 +179,132 @@
+             return RedirectToAction("Index");
+         }
+ 
+-        private void NapDanhSach()
++        // ===== SỬA SẢN PHẨM =====
++        [HttpGet]
++        public ActionResult Sua(int id)
++        {
++            var s = db.SanPhams.Find(id);
++            if (s == null) return HttpNotFound();
++            NapDanhSach(s.LoaiId);
++            return View(new SuaSanPhamVM
++            {
++                Id = s.Id, LoaiId = s.LoaiId, ThuongHieuId = s.ThuongHieuId, TenSanPham = s.TenSanPham,
++                MoTa = s.MoTa, ManHinh = s.ManHinh, ChipXuLy = s.ChipXuLy, RamGB = s.RamGB,
++                CameraSau = s.CameraSau, CameraTruoc = s.CameraTruoc, Pin = s.Pin,
++                HeDieuHanh = s.HeDieuHanh, TrongLuong = s.TrongLuong, BaoHanhThang = s.BaoHanhThang,
++                NoiBat = s.NoiBat, HienThi = s.HienThi
++            });
++        }
++
++        [HttpPost, ValidateAntiForgeryToken]
++        public ActionResult Sua(SuaSanPhamVM m)
++        {
++            var s = db.SanPhams.Find(m.Id);
++            if (s == null) return HttpNotFound();
++            if (!ModelState.IsValid) { NapDanhSach(m.LoaiId); return View(m); }
++
++            s.LoaiId = m.LoaiId;
++            s.ThuongHieuId = m.ThuongHieuId;
++            s.TenSanPham = m.TenSanPham.Trim();
++            s.MoTa = m.MoTa;
++            s.ManHinh = m.ManHinh;
++            s.ChipXuLy = m.ChipXuLy;
++            s.RamGB = m.RamGB;
++            s.RAM = m.RamGB.HasValue ? m.RamGB + "GB" : null;
++            s.CameraSau = m.CameraSau;
++            s.CameraTruoc = m.CameraTruoc;
++            s.Pin = m.Pin;
++            s.HeDieuHanh = m.HeDieuHanh;
++            s.TrongLuong = m.TrongLuong;
++            s.BaoHanhThang = m.BaoHanhThang;
++            s.NoiBat = m.NoiBat;
++            s.HienThi = m.HienThi;
++            db.SaveChanges();
++
++            TempData["Msg"] = "Đã cập nhật sản phẩm \"" + s.TenSanPham + "\".";
++            return RedirectToAction("Index");
++        }
++
++        // ===== XÓA THẬT =====
++        [HttpPost, ValidateAntiForgeryToken]
++        public ActionResult Xoa(int id)
++        {
++            var sp = db.SanPhams.Find(id);
++            if (sp == null) return HttpNotFound();
++            var loi = XoaCung(sp);
++            if (loi != null) TempData["Err"] = loi;
++            else TempData["Msg"] = "Đã xóa sản phẩm \"" + sp.TenSanPham + "\".";
++            return RedirectToAction("Index");
++        }
++
++        // ===== THAO TÁC HÀNG LOẠT (checkbox) =====
++        [HttpPost, ValidateAntiForgeryToken]
++        public ActionResult HangLoat(int[] ids, string hanhDong)
++        {
++            if (ids == null || ids.Length == 0)
++            {
++                TempData["Err"] = "Bạn chưa tích chọn sản phẩm nào.";
++                return RedirectToAction("Index");
++            }
++            var ds = db.SanPhams.Where(s => ids.Contains(s.Id)).ToList();
++
++            if (hanhDong == "an" || hanhDong == "hien")
++            {
++                foreach (var s in ds) s.HienThi = (hanhDong == "hien");
++                db.SaveChanges();
++                TempData["Msg"] = (hanhDong == "hien" ? "Đã hiện " : "Đã ẩn ") + ds.Count + " sản phẩm.";
++            }
++            else if (hanhDong == "xoa")
++            {
++                int ok = 0; var loi = new List<string>();
++                foreach (var s in ds)
++                {
++                    var l = XoaCung(s);
++                    if (l == null) ok++; else loi.Add(l);
++                }
++                if (ok > 0) TempData["Msg"] = "Đã xóa " + ok + " sản phẩm.";
++                if (loi.Any()) TempData["Err"] = string.Join(" ", loi);
++            }
++            return RedirectToAction("Index");
++        }
++
++        // Trả về null nếu xóa được, ngược lại trả về lý do.
++        // Sản phẩm đã nằm trong đơn hàng thì KHÔNG xóa (giữ lịch sử đơn).
++        private string XoaCung(SanPham sp)
++        {
++            if (db.ChiTietDonHangs.Any(c => c.BienTheSanPham.SanPhamId == sp.Id))
++                return "\"" + sp.TenSanPham + "\" đã có trong đơn hàng nên không xóa hẳn được. Hãy dùng Ẩn.";
++            try
++            {
++                using (var tx = db.Database.BeginTransaction())
++                {
++                    var lenh = new[]
++                    {
++                        "DELETE FROM HinhAnhSanPham WHERE SanPhamId = @id",
++                        "DELETE FROM GioHangChiTiet WHERE BienTheId IN (SELECT Id FROM BienTheSanPham WHERE SanPhamId = @id)",
++                        "DELETE FROM LichSuTonKho WHERE BienTheId IN (SELECT Id FROM BienTheSanPham WHERE SanPhamId = @id)",
++                        "DELETE FROM BienTheSanPham WHERE SanPhamId = @id",
++                        "DELETE FROM SanPhamLienQuan WHERE SanPhamId = @id OR SanPhamLienQuanId = @id",
++                        "DELETE FROM YeuThich WHERE SanPhamId = @id",
++                        "DELETE FROM DanhGia WHERE SanPhamId = @id",
++                        "DELETE FROM SanPham WHERE Id = @id"
++                    };
++                    foreach (var sql in lenh)
++                        db.Database.ExecuteSqlCommand(sql, new SqlParameter("@id", sp.Id));
++                    tx.Commit();
++                }
++                db.Entry(sp).State = EntityState.Detached;
++                return null;
++            }
++            catch (Exception)
++            {
++                return "Không xóa được \"" + sp.TenSanPham + "\" vì còn dữ liệu liên quan. Hãy dùng Ẩn.";
++            }
++        }
++
++        private void NapDanhSach(int? loaiHienTai = null)
+         {
+-            ViewBag.Loais = new SelectList(db.LoaiSanPhams.Where(x => x.HienThi).OrderBy(x => x.TenLoai).ToList(), "Id", "TenLoai");
++            ViewBag.Loais = new SelectList(db.LoaiSanPhams.Where(x => x.HienThi || x.Id == loaiHienTai).OrderBy(x => x.TenLoai).ToList(), "Id", "TenLoai");
+             ViewBag.ThuongHieus = new SelectList(db.ThuongHieux.OrderBy(x => x.TenThuongHieu).ToList(), "Id", "TenThuongHieu");
+         }
+ 
+@@ -192,6 +327,26 @@
+         public int TongTon { get; set; }
+     }
+ 
++    public class SuaSanPhamVM
++    {
++        public int Id { get; set; }
++        [Required(ErrorMessage = "Chọn loại sản phẩm")] public int LoaiId { get; set; }
++        [Required(ErrorMessage = "Chọn thương hiệu")] public int ThuongHieuId { get; set; }
++        [Required(ErrorMessage = "Nhập tên sản phẩm"), StringLength(200)] public string TenSanPham { get; set; }
++        public string MoTa { get; set; }
++        [StringLength(150)] public string ManHinh { get; set; }
++        [StringLength(100)] public string ChipXuLy { get; set; }
++        [Range(1, 64, ErrorMessage = "RAM từ 1 đến 64 GB")] public byte? RamGB { get; set; }
++        [StringLength(200)] public string CameraSau { get; set; }
++        [StringLength(100)] public string CameraTruoc { get; set; }
++        [StringLength(100)] public string Pin { get; set; }
++        [StringLength(50)] public string HeDieuHanh { get; set; }
++        [StringLength(30)] public string TrongLuong { get; set; }
++        [Range(0, 120, ErrorMessage = "Bảo hành từ 0 đến 120 tháng")] public int BaoHanhThang { get; set; }
++        public bool NoiBat { get; set; }
++        public bool HienThi { get; set; }
++    }
++
+     public class TaoSanPhamVM
+     {
+         [Required(ErrorMessage = "Chọn loại sản phẩm")] public int LoaiId { get; set; }
+--- a/Areas/Admin/Views/SanPham/Index.cshtml
++++ b/Areas/Admin/Views/SanPham/Index.cshtml
+@@ -3,62 +3,121 @@
+     ViewBag.Title = "Sản phẩm";
+     var noImg = Url.Content("~/Content/images/no-image.png");
+     int page = (int)ViewBag.Page, soTrang = (int)ViewBag.SoTrang;
++    string tt = (string)ViewBag.Tt ?? "";
++    int? loaiId = (int?)ViewBag.LoaiId;
++    var loais = (List<LoaiSanPham>)ViewBag.Loais;
+ }
+ 
+-<div class="d-flex justify-content-between mb-3">
+-    <form method="get" class="d-flex gap-2">
+-        <input type="text" name="q" value="@ViewBag.Q" class="form-control" placeholder="Tìm tên sản phẩm..." />
+-        <button class="btn btn-outline-secondary">Tìm</button>
+-    </form>
++<form method="get" class="adm-card p-3 mb-3">
++    <div class="row g-2 align-items-center">
++        <div class="col-md-3">
++            <input type="text" name="q" value="@ViewBag.Q" class="form-control" placeholder="Tìm tên sản phẩm..." />
++        </div>
++        <div class="col-md-3">
++            <select name="loaiId" class="form-select">
++                <option value="">Tất cả loại</option>
++                @foreach (var l in loais)
++                {
++                    <option value="@l.Id" @(loaiId == l.Id ? "selected" : "")>@l.TenLoai</option>
++                }
++            </select>
++        </div>
++        <div class="col-md-4">
++            <div class="form-check form-check-inline">
++                <input class="form-check-input" type="radio" name="tt" id="tt0" value="" @(tt == "" ? "checked" : "") />
++                <label class="form-check-label" for="tt0">Tất cả</label>
++            </div>
++            <div class="form-check form-check-inline">
++                <input class="form-check-input" type="radio" name="tt" id="tt1" value="ban" @(tt == "ban" ? "checked" : "") />
++                <label class="form-check-label" for="tt1">Đang bán</label>
++            </div>
++            <div class="form-check form-check-inline">
++                <input class="form-check-input" type="radio" name="tt" id="tt2" value="an" @(tt == "an" ? "checked" : "") />
++                <label class="form-check-label" for="tt2">Đã ẩn</label>
++            </div>
++        </div>
++        <div class="col-md-2 d-flex gap-2">
++            <button class="btn btn-outline-secondary">Lọc</button>
++        </div>
++    </div>
++</form>
++
++<div class="d-flex justify-content-between mb-2">
++    <a class="btn btn-outline-primary" href="@Url.Action("Index", "Seller", new { area = "" })"><i class="bi bi-currency-dollar"></i> Giá bán &amp; ảnh</a>
+     <a class="btn btn-brand" href="@Url.Action("Tao")"><i class="bi bi-plus-lg"></i> Thêm sản phẩm</a>
+ </div>
+ 
+-<div class="adm-card">
+-    <table class="table align-middle mb-0">
+-        <thead>
+-            <tr><th>Sản phẩm</th><th>Loại</th><th>Hãng</th><th>Biến thể</th><th>Tồn</th><th>Trạng thái</th><th></th></tr>
+-        </thead>
+-        <tbody>
+-            @foreach (var s in Model)
+-            {
++@using (Html.BeginForm("HangLoat", "SanPham", new { area = "Admin" }, FormMethod.Post))
++{
++    @Html.AntiForgeryToken()
++
++    <div class="d-flex gap-2 mb-2 align-items-center">
++        <span class="text-muted">Với các mục đã chọn:</span>
++        <button type="submit" name="hanhDong" value="an" class="btn btn-sm btn-outline-secondary">Ẩn</button>
++        <button type="submit" name="hanhDong" value="hien" class="btn btn-sm btn-outline-secondary">Hiện</button>
++        <button type="submit" name="hanhDong" value="xoa" class="btn btn-sm btn-outline-danger"
++                onclick="return confirm('Xóa hẳn các sản phẩm đã chọn? Sản phẩm đã có trong đơn hàng sẽ được giữ lại.');">Xóa</button>
++    </div>
++
++    <div class="adm-card">
++        <table class="table align-middle mb-0">
++            <thead>
+                 <tr>
+-                    <td>
+-                        <img src="@(s.Anh != null ? Url.Content("~" + s.Anh) : noImg)" style="width:44px;height:44px;object-fit:contain"
+-                             onerror="this.onerror=null;this.src='@noImg'" />
+-                        @s.Ten
+-                    </td>
+-                    <td>@s.Loai</td>
+-                    <td>@s.ThuongHieu</td>
+-                    <td>@s.SoBienThe</td>
+-                    <td>@s.TongTon</td>
+-                    <td>@if (s.HienThi)
+-                    {<span class="badge bg-success">Đang bán</span> }
+-                    else
+-                    { <span class="badge bg-secondary">Đã ẩn</span>}</td>
+-                    <td>
+-                        @using (Html.BeginForm("DoiTrangThai", "SanPham", new { area = "Admin", id = s.Id }, FormMethod.Post))
+-                        {
+-                            @Html.AntiForgeryToken()
+-                            <button class="btn btn-sm btn-outline-secondary">@(s.HienThi ? "Ẩn" : "Hiện")</button>
+-                        }
+-                    </td>
++                    <th style="width:36px"><input type="checkbox" id="chkAll" class="form-check-input" /></th>
++                    <th>Sản phẩm</th><th>Loại</th><th>Hãng</th><th>Biến thể</th><th>Tồn</th><th>Trạng thái</th><th></th>
+                 </tr>
+-            }
+-            @if (!Model.Any())
+-            {
+-                <tr><td colspan="7" class="text-center text-muted py-4">Chưa có sản phẩm.</td></tr>
++            </thead>
++            <tbody>
++                @foreach (var s in Model)
++                {
++                    <tr>
++                        <td><input type="checkbox" name="ids" value="@s.Id" class="form-check-input" /></td>
++                        <td>
++                            <img src="@(s.Anh != null ? Url.Content("~" + s.Anh) : noImg)" style="width:44px;height:44px;object-fit:contain"
++                                 onerror="this.onerror=null;this.src='@noImg'" />
++                            @s.Ten
++                        </td>
++                        <td>@s.Loai</td>
++                        <td>@s.ThuongHieu</td>
++                        <td>@s.SoBienThe</td>
++                        <td>@s.TongTon</td>
++                        <td>
++                            @if (s.HienThi) { <span class="badge bg-success">Đang bán</span> }
++                            else { <span class="badge bg-secondary">Đã ẩn</span> }
++                        </td>
++                        <td class="text-nowrap">
++                            <a class="btn btn-sm btn-outline-primary" href="@Url.Action("Sua", new { id = s.Id })">Sửa</a>
++                            <button type="submit" class="btn btn-sm btn-outline-secondary"
++                                    formaction="@Url.Action("DoiTrangThai", "SanPham", new { area = "Admin", id = s.Id })">@(s.HienThi ? "Ẩn" : "Hiện")</button>
++                            <button type="submit" class="btn btn-sm btn-outline-danger"
++                                    formaction="@Url.Action("Xoa", "SanPham", new { area = "Admin", id = s.Id })"
++                                    onclick="return confirm('Xóa sản phẩm này?');">Xóa</button>
++                        </td>
++                    </tr>
++                }
++                @if (!Model.Any())
++                {
++                    <tr><td colspan="8" class="text-center text-muted py-4">Chưa có sản phẩm.</td></tr>
++                }
++            </tbody>
++        </table>
++    </div>
+ }
+-        </tbody>
+-    </table>
+-</div>
+ 
+ @if (soTrang > 1)
+ {
+     <div class="d-flex gap-2 mt-3 align-items-center">
+         @if (page > 1)
+-        {<a class="btn btn-sm btn-outline-secondary" href="@Url.Action("Index", new { q = ViewBag.Q, page = page - 1 })">‹ Trước</a>}
++        {<a class="btn btn-sm btn-outline-secondary" href="@Url.Action("Index", new { q = ViewBag.Q, tt = tt, loaiId = loaiId, page = page - 1 })">‹ Trước</a>}
+         <span class="text-muted">Trang @page / @soTrang</span>
+         @if (page < soTrang)
+-        {<a class="btn btn-sm btn-outline-secondary" href="@Url.Action("Index", new { q = ViewBag.Q, page = page + 1 })">Sau ›</a>}
++        {<a class="btn btn-sm btn-outline-secondary" href="@Url.Action("Index", new { q = ViewBag.Q, tt = tt, loaiId = loaiId, page = page + 1 })">Sau ›</a>}
+     </div>
+-}
+\ No newline at end of file
++}
++
++<script>
++    document.getElementById('chkAll').addEventListener('change', function () {
++        var all = this;
++        document.querySelectorAll('input[name="ids"]').forEach(function (c) { c.checked = all.checked; });
++    });
++</script>
