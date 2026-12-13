@@ -1,0 +1,65 @@
+﻿@model WebsiteQuanLiDienThoaiDiDong.Areas.Admin.Controllers.SuaSanPhamVM
+@{ ViewBag.Title = "Sửa sản phẩm"; }
+
+@Html.ValidationSummary(false, "", new { @class = "alert alert-danger" })
+
+@using (Html.BeginForm("Sua", "SanPham", new { area = "Admin" }, FormMethod.Post))
+{
+    @Html.AntiForgeryToken()
+    @Html.HiddenFor(m => m.Id)
+
+    <div class="adm-card p-3 mb-3">
+        <h6 class="mb-3">Thông tin sản phẩm</h6>
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label class="form-label">Tên sản phẩm *</label>
+                @Html.TextBoxFor(m => m.TenSanPham, new { @class = "form-control", maxlength = 200 })
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">Loại *</label>
+                @Html.DropDownListFor(m => m.LoaiId, (SelectList)ViewBag.Loais, "-- Chọn --", new { @class = "form-select" })
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">Thương hiệu *</label>
+                @Html.DropDownListFor(m => m.ThuongHieuId, (SelectList)ViewBag.ThuongHieus, "-- Chọn --", new { @class = "form-select" })
+            </div>
+            <div class="col-12">
+                <label class="form-label">Mô tả</label>
+                @Html.TextAreaFor(m => m.MoTa, 3, 0, new { @class = "form-control" })
+            </div>
+            <div class="col-md-6"><label class="form-label">Màn hình</label>@Html.TextBoxFor(m => m.ManHinh, new { @class = "form-control" })</div>
+            <div class="col-md-6"><label class="form-label">Chip xử lý</label>@Html.TextBoxFor(m => m.ChipXuLy, new { @class = "form-control" })</div>
+            <div class="col-md-3"><label class="form-label">RAM (GB)</label>@Html.TextBoxFor(m => m.RamGB, new { @class = "form-control", type = "number" })</div>
+            <div class="col-md-5"><label class="form-label">Camera sau</label>@Html.TextBoxFor(m => m.CameraSau, new { @class = "form-control" })</div>
+            <div class="col-md-4"><label class="form-label">Camera trước</label>@Html.TextBoxFor(m => m.CameraTruoc, new { @class = "form-control" })</div>
+            <div class="col-md-4"><label class="form-label">Pin</label>@Html.TextBoxFor(m => m.Pin, new { @class = "form-control" })</div>
+            <div class="col-md-3"><label class="form-label">Hệ điều hành</label>@Html.TextBoxFor(m => m.HeDieuHanh, new { @class = "form-control" })</div>
+            <div class="col-md-2"><label class="form-label">Trọng lượng</label>@Html.TextBoxFor(m => m.TrongLuong, new { @class = "form-control" })</div>
+            <div class="col-md-3"><label class="form-label">Bảo hành (tháng)</label>@Html.TextBoxFor(m => m.BaoHanhThang, new { @class = "form-control", type = "number" })</div>
+
+            <div class="col-md-6">
+                <label class="form-label d-block">Trạng thái</label>
+                <div class="form-check form-check-inline">
+                    @Html.RadioButtonFor(m => m.HienThi, true, new { @class = "form-check-input", id = "ht1" })
+                    <label class="form-check-label" for="ht1">Đang bán</label>
+                </div>
+                <div class="form-check form-check-inline">
+                    @Html.RadioButtonFor(m => m.HienThi, false, new { @class = "form-check-input", id = "ht0" })
+                    <label class="form-check-label" for="ht0">Ẩn</label>
+                </div>
+            </div>
+            <div class="col-md-6 d-flex align-items-end">
+                <div class="form-check">
+                    @Html.CheckBoxFor(m => m.NoiBat, new { @class = "form-check-input" })
+                    <label class="form-check-label">Sản phẩm nổi bật (hiện ở trang chủ)</label>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="d-flex gap-2">
+        <button type="submit" class="btn btn-brand">Lưu thay đổi</button>
+        <a class="btn btn-outline-secondary" href="@Url.Action("Index")">Hủy</a>
+        <a class="btn btn-outline-primary ms-auto" href="@Url.Action("Hinh", "Seller", new { area = "", id = Model.Id })">Quản lý hình ảnh</a>
+    </div>
+}

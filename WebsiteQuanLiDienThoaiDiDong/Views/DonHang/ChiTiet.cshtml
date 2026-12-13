@@ -1,0 +1,94 @@
+﻿@model WebsiteQuanLiDienThoaiDiDong.Models.DonHang
+@using WebsiteQuanLiDienThoaiDiDong.Models
+@using WebsiteQuanLiDienThoaiDiDong.Areas.Admin.Controllers
+@{
+    ViewBag.Title = "Đơn hàng " + Model.MaDonHang;
+    var lichSu = (System.Collections.Generic.List<DonHangLichSu>)ViewBag.LichSu;
+    decimal tong = Model.TongTienHang + Model.PhiShip - Model.TienGiam;
+    bool biHuy = Model.TrangThai == "DaHuy" || Model.TrangThai == "TraHang";
+    string lopTrangThai = biHuy ? "status-cancel" : (Model.TrangThai == "HoanTat" ? "status-done" : "status-progress");
+}
+
+<div class="history-page">
+    <div class="history-heading">
+        <h1>Đơn hàng @Model.MaDonHang</h1>
+        <a href="@Url.Action("Index", "DonHang")"><i class="bi bi-arrow-left"></i> Lịch sử mua hàng</a>
+    </div>
+
+    <div class="history-order">
+        <div class="history-order-header">
+            <div class="history-muted">Đặt lúc @Model.NgayDat.ToString("dd/MM/yyyy HH:mm")</div>
+            <div class="history-status @lopTrangThai">@ThongKeController.NhanTrangThai(Model.TrangThai)</div>
+        </div>
+        <div class="p-3">
+            <table class="table mb-0">
+                <thead><tr><th>Sản phẩm</th><th>SL</th><th class="text-end">Thành tiền</th></tr></thead>
+                <tbody>
+                    @foreach (var ct in Model.ChiTietDonHangs)
+                    {
+                        <tr><td>@ct.TenSanPham</td><td>@ct.SoLuong</td><td class="text-end">@((ct.SoLuong * ct.DonGia).VND())</td></tr>
+                    }
+                </tbody>
+                <tfoot>
+                    <tr><td colspan="2">Tiền hàng</td><td class="text-end">@Model.TongTienHang.VND()</td></tr>
+                    <tr><td colspan="2">Phí vận chuyển</td><td class="text-end">@Model.PhiShip.VND()</td></tr>
+                    <tr><td colspan="2">Giảm giá</td><td class="text-end">-@Model.TienGiam.VND()</td></tr>
+                    <tr><td colspan="2" class="fw-bold">Tổng thanh toán</td><td class="text-end fw-bold text-danger">@tong.VND()</td></tr>
+                </tfoot>
+            </table>
+        </div>
+    </div>
+
+    <div class="history-order p-3">
+        <h5>Giao hàng và thanh toán</h5>
+        <div>@Model.TenNguoiNhan, @Model.SoDienThoai</div>
+        <div>@Model.DiaChiGiao, @Model.TinhThanh</div>
+        <div class="mt-2">
+            @(Model.PhuongThucThanhToan == "QR" ? "Chuyển khoản QR" : "Thanh toán khi nhận hàng"):
+            <strong>@DonHangController.NhanThanhToan(Model.TrangThaiThanhToan)</strong>
+        </div>
+        @if (Model.PhuongThucThanhToan == "QR" && Model.TrangThaiThanhToan == "ChuaThanhToan" && Model.TrangThai == "ChoXacNhan")
+        {
+            <a class="btn btn-brand mt-2" href="@Url.Action("Pay", "VnPay", new { id = Model.Id })">Thanh toán với VNPay</a>
+        }
+    </div>
+
+    <div class="history-order p-3">
+        <h5>Tiến trình đơn hàng</h5>
+        <ul class="list-unstyled mb-0">
+            @foreach (var h in lichSu)
+            {
+                <li class="mb-2">
+                    <strong>@ThongKeController.NhanTrangThai(h.TrangThai)</strong>
+                    <span class="history-muted">@h.NgayCapNhat.ToString("dd/MM/yyyy HH:mm")</span>
+                    @if (!string.IsNullOrWhiteSpace(h.GhiChu))
+                    {
+                        <div class="history-muted">@h.GhiChu</div>
+                    }
+                </li>
+            }
+        </ul>
+    </div>
+
+    @if (Model.TrangThai == "ChoXacNhan")
+    {
+        <div class="history-order p-3">
+            @using (Html.BeginForm("Huy", "DonHang", FormMethod.Post, new { onsubmit = "return confirm('Bạn chắc chắn muốn hủy đơn này?');" }))
+            {
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" value="@Model.Id" />
+                <label class="form-label" for="lyDo">Lý do hủy (không bắt buộc)</label>
+                <input type="text" id="lyDo" name="lyDo" class="form-control mb-2" maxlength="150" />
+                <button type="submit" class="btn btn-outline-danger">Hủy đơn hàng</button>
+            }
+        </div>
+    }
+    else if (Model.TrangThai == "DaXacNhan" || Model.TrangThai == "DangGiao")
+    {
+        <div class="history-muted">Đơn đang được xử lý. Nếu muốn hủy, bạn vui lòng liên hệ cửa hàng.</div>
+    }
+    else if (Model.TrangThai == "HoanTat")
+    {
+        <div class="history-muted">Cần trả hàng? Liên hệ cửa hàng trong 7 ngày kể từ khi nhận.</div>
+    }
+</div>

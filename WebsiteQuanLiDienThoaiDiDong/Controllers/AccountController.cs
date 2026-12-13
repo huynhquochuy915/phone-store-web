@@ -16,20 +16,6 @@ namespace WebsiteQuanLiDienThoaiDiDong.Controllers
         // GET: Account
         private QL_DienThoaiEntities db = new QL_DienThoaiEntities();
 
-        //hàm hỗ trợ mã hóa mật khẩu
-        private string ComputeSha256Hash(string input)
-        {
-            using (SHA256 sha256Hash = SHA256.Create())
-            {
-                byte[] bytes = sha256Hash.ComputeHash(System.Text.Encoding.UTF8.GetBytes(input));
-                StringBuilder builder = new StringBuilder();
-                for (int i = 0; i < bytes.Length; i++)
-                {
-                    builder.Append(bytes[i].ToString("x2"));
-                }
-                return builder.ToString();
-            }
-        }
         // Phần ĐĂNG KÝ
         [HttpGet]
         public ActionResult Register(string returnUrl = null)
@@ -70,7 +56,7 @@ namespace WebsiteQuanLiDienThoaiDiDong.Controllers
                     HoTen = model.HoTen,
                     Email = model.Email,
                     SoDienThoai = model.SoDienThoai,
-                    MatKhauHash = ComputeSha256Hash(model.MatKhauHash)
+                    MatKhauHash = PasswordHasher.Hash(model.MatKhauHash)
                 };
                 Session["pendingRegReturn"] = returnUrl;
 
@@ -166,17 +152,29 @@ namespace WebsiteQuanLiDienThoaiDiDong.Controllers
                 return View(); 
             }
 
-            // Mã hóa mật khẩu người dùng nhập để so sánh
-            string hashedPassword = ComputeSha256Hash(matKhau);
-
-
             var taiKhoan = email.Trim();
-            var user = db.NguoiDungs.Include("VaiTro").FirstOrDefault(u =>
-                (u.Email == taiKhoan || u.SoDienThoai == taiKhoan) &&
-                u.MatKhauHash == hashedPassword && u.TrangThai);
+
+            // sai 5 lần thì tạm khóa đăng nhập tài khoản này 15 phút (lưu trong bộ nhớ ứng dụng)
+            string khoaDem = "login_fail_" + taiKhoan.ToLowerInvariant();
+            int soLanSai = (HttpRuntime.Cache[khoaDem] as int?) ?? 0;
+            if (soLanSai >= 5)
+            {
+                ModelState.AddModelError("", "Bạn đã nhập sai quá 5 lần. Vui lòng thử lại sau 15 phút.");
+                return View();
+            }
+            var ungVien = db.NguoiDungs.Include("VaiTro")
+                .Where(u => (u.Email == taiKhoan || u.SoDienThoai == taiKhoan) && u.TrangThai)
+                .ToList();
+            var user = ungVien.FirstOrDefault(u => PasswordHasher.Verify(matKhau, u.MatKhauHash));
 
             if (user != null)
             {
+                HttpRuntime.Cache.Remove(khoaDem);
+                if (PasswordHasher.NeedsRehash(user.MatKhauHash))   // tài khoản cũ (SHA-256) -> nâng cấp lên hash có salt
+                {
+                    user.MatKhauHash = PasswordHasher.Hash(matKhau);
+                    db.SaveChanges();
+                }
                 AuthHelper.SignIn(user, db);          // lưu UserId, HoTen, VaiTro và gộp giỏ hàng
                 Session["VaiTroId"] = user.VaiTroId;  // giữ lại cho code cũ nếu có chỗ dùng
                 Session["Email"] = user.Email;
@@ -191,6 +189,8 @@ namespace WebsiteQuanLiDienThoaiDiDong.Controllers
             else
             {
                 // Thêm một return ở đây cho trường hợp tài khoản/mật khẩu sai (user == null)
+                HttpRuntime.Cache.Insert(khoaDem, soLanSai + 1, null,
+                    DateTime.UtcNow.AddMinutes(15), System.Web.Caching.Cache.NoSlidingExpiration);
                 ModelState.AddModelError("", "Email hoặc mật khẩu không chính xác, hoặc tài khoản đã bị khóa.");
                 return View();
             }
@@ -307,7 +307,7 @@ namespace WebsiteQuanLiDienThoaiDiDong.Controllers
             var user = db.NguoiDungs.FirstOrDefault(u => u.Email == email && u.TrangThai);
             if (user == null) { ModelState.AddModelError("", "Tài khoản không tồn tại."); return View(); }
 
-            user.MatKhauHash = ComputeSha256Hash(matKhauMoi);
+            user.MatKhauHash = PasswordHasher.Hash(matKhauMoi);
             db.SaveChanges();
 
             Session.Remove("resetEmail");
@@ -356,7 +356,7 @@ namespace WebsiteQuanLiDienThoaiDiDong.Controllers
                     HoTen = hoTen,
                     Email = email,
                     SoDienThoai = null,
-                    MatKhauHash = ComputeSha256Hash(Guid.NewGuid().ToString("N")),   // mật khẩu ngẫu nhiên, khách đăng nhập bằng mạng xã hội
+                    MatKhauHash = PasswordHasher.Hash(Guid.NewGuid().ToString("N")),   // mật khẩu ngẫu nhiên, khách đăng nhập bằng mạng xã hội
                     VaiTroId = 3,
                     TrangThai = true,
                     NgayTao = DateTime.Now

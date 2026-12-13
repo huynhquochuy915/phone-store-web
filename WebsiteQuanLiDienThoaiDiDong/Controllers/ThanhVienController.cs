@@ -96,6 +96,7 @@ namespace WebsiteQuanLiDienThoaiDiDong.Controllers
                 case "DangGiao": return "Đang giao";
                 case "HoanTat": return "Đã giao";
                 case "DaHuy": return "Đã hủy";
+                case "TraHang": return "Đã trả hàng";
                 default: return "Chờ xác nhận";
             }
         }
@@ -107,7 +108,8 @@ namespace WebsiteQuanLiDienThoaiDiDong.Controllers
                 case "DaXacNhan":
                 case "DangGiao": return "adm-badge-blue";
                 case "HoanTat": return "adm-badge-green";
-                case "DaHuy": return "adm-badge-red";
+                case "DaHuy":
+                case "TraHang": return "adm-badge-red";
                 default: return "adm-badge-amber";
             }
         }
@@ -117,17 +119,6 @@ namespace WebsiteQuanLiDienThoaiDiDong.Controllers
             if (string.IsNullOrWhiteSpace(s)) return "";
             s = s.Trim();
             return s.Length >= 7 ? s.Substring(0, 3) + "*****" + s.Substring(s.Length - 2) : s;
-        }
-
-        private static string Hash(string input)
-        {
-            using (var sha = SHA256.Create())
-            {
-                var b = sha.ComputeHash(Encoding.UTF8.GetBytes(input));
-                var sb = new StringBuilder();
-                foreach (var x in b) sb.Append(x.ToString("x2"));
-                return sb.ToString();
-            }
         }
 
         private TongQuanVM Build(bool day)
@@ -146,7 +137,7 @@ namespace WebsiteQuanLiDienThoaiDiDong.Controllers
             };
 
             var donAll = db.DonHangs.Where(d => d.NguoiDungId == Uid).ToList();
-            vm.TongDon = donAll.Count(d => d.TrangThai != "DaHuy");
+            vm.TongDon = donAll.Count(d => d.TrangThai != "DaHuy" && d.TrangThai != "TraHang");
             vm.TichLuy = donAll.Where(d => d.TrangThai == "HoanTat").Sum(d => d.TongTienHang + d.PhiShip - d.TienGiam);
 
             int idx = 0;
@@ -278,11 +269,11 @@ namespace WebsiteQuanLiDienThoaiDiDong.Controllers
         public ActionResult DoiMatKhau(string matKhauCu, string matKhauMoi, string xacNhan)
         {
             var u = db.NguoiDungs.Find(Uid);
-            if (string.IsNullOrEmpty(matKhauCu) || Hash(matKhauCu) != u.MatKhauHash)
+            if (string.IsNullOrEmpty(matKhauCu) || !PasswordHasher.Verify(matKhauCu, u.MatKhauHash))
             { TempData["Err"] = "Mật khẩu hiện tại không đúng. Đăng nhập bằng Google/Facebook thì hãy dùng \"Quên mật khẩu\" để tạo mật khẩu."; return RedirectToAction("ThongTin"); }
             if (string.IsNullOrEmpty(matKhauMoi) || matKhauMoi.Length < 6) { TempData["Err"] = "Mật khẩu mới phải có ít nhất 6 ký tự."; return RedirectToAction("ThongTin"); }
             if (matKhauMoi != xacNhan) { TempData["Err"] = "Mật khẩu xác nhận không khớp."; return RedirectToAction("ThongTin"); }
-            u.MatKhauHash = Hash(matKhauMoi);
+            u.MatKhauHash = PasswordHasher.Hash(matKhauMoi);
             db.SaveChanges();
             TempData["Msg"] = "Đã đổi mật khẩu.";
             return RedirectToAction("ThongTin");

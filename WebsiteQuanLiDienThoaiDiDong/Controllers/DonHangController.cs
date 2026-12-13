@@ -5,6 +5,7 @@ using System.Data.SqlClient;
 using System.Linq;
 using System.Web;
 using System.Web.Mvc;
+using WebsiteQuanLiDienThoaiDiDong.Helpers;
 using WebsiteQuanLiDienThoaiDiDong.Models;
 
 namespace WebsiteQuanLiDienThoaiDiDong.Controllers
@@ -109,7 +110,7 @@ namespace WebsiteQuanLiDienThoaiDiDong.Controllers
                         }
                         else if (trangThai == "DaHuy")
                         {
-                            sql += " AND d.TrangThai = 'DaHuy'";
+                            sql += " AND d.TrangThai IN ('DaHuy', 'TraHang')";
                         }
                     }
 
@@ -168,5 +169,42 @@ namespace WebsiteQuanLiDienThoaiDiDong.Controllers
 
             return View();
         }
+
+        [RequireLogin]
+        public ActionResult ChiTiet(int id)
+        {
+            int uid = AuthHelper.UserId.Value;
+            var dh = db.DonHangs.Include("ChiTietDonHangs").FirstOrDefault(d => d.Id == id && d.NguoiDungId == uid);
+            if (dh == null) return HttpNotFound();
+            ViewBag.LichSu = db.DonHangLichSus.Where(h => h.DonHangId == id)
+                .OrderByDescending(h => h.NgayCapNhat).ThenByDescending(h => h.Id).ToList();
+            return View(dh);
+        }
+
+        // khách tự hủy khi đơn còn chờ xác nhận (quyền sở hữu và trạng thái được kiểm tra trong sp)
+        [HttpPost, ValidateAntiForgeryToken, RequireLogin]
+        public ActionResult Huy(int id, string lyDo)
+        {
+            int uid = AuthHelper.UserId.Value;
+            string ghiChu = "Khách hủy đơn" + (string.IsNullOrWhiteSpace(lyDo) ? "" : ": " + lyDo.Trim());
+            if (ghiChu.Length > 200) ghiChu = ghiChu.Substring(0, 200);
+            try
+            {
+                db.Database.ExecuteSqlCommand(
+                    "EXEC sp_CapNhatTrangThaiDon @DonHangId, 'DaHuy', @NguoiCapNhatId, @GhiChu, @KhachHangId",
+                    new SqlParameter("@DonHangId", id),
+                    new SqlParameter("@NguoiCapNhatId", uid),
+                    new SqlParameter("@GhiChu", ghiChu),
+                    new SqlParameter("@KhachHangId", uid));
+                TempData["Msg"] = "Đã hủy đơn hàng.";
+            }
+            catch (SqlException ex)
+            {
+                TempData["Err"] = ex.Number >= 50000 ? ex.Message : "Không hủy được đơn, vui lòng thử lại.";
+            }
+            return RedirectToAction("ChiTiet", new { id });
+        }
+
+        protected override void Dispose(bool disposing) { if (disposing) db.Dispose(); base.Dispose(disposing); }
     }
 }

@@ -62,7 +62,7 @@
 
         <a class="history-tab @(trangThai == "DaHuy" ? "active" : "")"
            href="@Url.Action("Index", "DonHang", new { trangThai = "DaHuy", tuNgay = tuNgay, denNgay = denNgay })">
-            Đã hủy
+            Đã hủy / trả
         </a>
     </div>
 
@@ -91,6 +91,10 @@
                     break;
                 case "DaHuy":
                     tenTrangThai = "Đã hủy";
+                    classTrangThai = "status-cancel";
+                    break;
+                case "TraHang":
+                    tenTrangThai = "Đã trả hàng";
                     classTrangThai = "status-cancel";
                     break;
             }
@@ -159,12 +163,12 @@
                     </div>
                 </div>
 
-                @*<div class="history-order-footer">
+                <div class="history-order-footer">
                     <a class="history-detail-link"
                        href="@Url.Action("ChiTiet", "DonHang", new { id = don["Id"] })">
                         Xem chi tiết <i class="bi bi-chevron-right"></i>
                     </a>
-                </div>*@
+                </div>
             </div>
         }
     }

@@ -132,13 +132,14 @@ namespace WebsiteQuanLiDienThoaiDiDong.Controllers
             foreach (var d in db.DonHangs.Where(x => x.NguoiDungId == uid).OrderByDescending(x => x.NgayDat).Take(10).ToList())
             {
                 string text, icon = "bi-cart-check";
-                string link = Url.Action("Index", "DonHang", new { area = "" });
+                string link = Url.Action("ChiTiet", "DonHang", new { area = "", id = d.Id });
                 switch (d.TrangThai)
                 {
                     case "DaXacNhan": text = "Đơn hàng " + d.MaDonHang + " đã được xác nhận và đang được chuẩn bị."; break;
                     case "DangGiao": text = "Đơn hàng " + d.MaDonHang + " đang trên đường giao đến bạn."; icon = "bi-truck"; break;
                     case "HoanTat": text = "Đơn hàng " + d.MaDonHang + " đã giao thành công. Cảm ơn bạn đã mua hàng!"; icon = "bi-bag-check"; break;
                     case "DaHuy": text = "Đơn hàng " + d.MaDonHang + " đã được hủy."; icon = "bi-bag-x"; break;
+                    case "TraHang": text = "Đơn hàng " + d.MaDonHang + " đã được ghi nhận trả hàng."; icon = "bi-arrow-counterclockwise"; break;
                     default: text = "Cảm ơn bạn đã đặt hàng. Đơn hàng " + d.MaDonHang + " đang chờ xác nhận."; break;
                 }
                 if (d.PhuongThucThanhToan == "QR" && d.TrangThaiThanhToan == "ChuaThanhToan" && d.TrangThai == "ChoXacNhan")

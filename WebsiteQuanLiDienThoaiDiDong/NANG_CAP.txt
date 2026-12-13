@@ -1,0 +1,33 @@
+﻿NÂNG CẤP LUỒNG ĐƠN HÀNG
+========================
+LÀM THEO THỨ TỰ
+ 1. Sao lưu database, rồi mở NangCap_QL_DienThoai.sql trong SSMS và bấm F5 (cần SQL Server 2016 SP1 trở lên).
+    Cài mới hoàn toàn thì chỉ chạy QL_DienThoai.sql (đã gồm phần nâng cấp; file này XÓA database cũ).
+ 2. Mở solution, Build > Rebuild Solution (bắt buộc, vì DLL trong thư mục bin vẫn là bản cũ).
+ 3. Web.config đã đổi Data Source=MSI thành Data Source=. (dùng SQLEXPRESS thì ghi .\SQLEXPRESS).
+
+ĐÃ SỬA
+ - Ưu đãi hạng: bỏ gọi lặp, bỏ lệnh UPDATE cột tính toán, chung transaction với tạo đơn.
+ - Đơn QR chưa thanh toán không xử lý tiếp được (chỉ hủy).
+ - Điện thoại phải gán đủ IMEI mới hoàn tất được.
+ - "Mua ngay" chỉ tick đúng món vừa chọn.
+ - Khách xem chi tiết đơn, tự hủy khi còn chờ xác nhận.
+ - Giao thất bại (hủy khi đang giao), trả hàng trong 7 ngày (nhân viên ghi nhận).
+ - Hoàn tiền 2 bước: Chờ hoàn tiền -> Admin nhập mã giao dịch -> Đã hoàn tiền.
+ - VNPay trả tiền sau khi đơn đã hủy: được ghi nhận và chờ hoàn tiền.
+ - Gửi email xác nhận đơn (cần cấu hình Smtp_Email, Smtp_MatKhau).
+ - Thống kê, xóa sản phẩm/loại, xác nhận hoàn tiền: chỉ Admin.
+ - Trang "Giá bán & ảnh" không sửa tồn kho nữa, chỉ dùng phiếu kho.
+ - Sai mật khẩu 5 lần thì khóa 15 phút.
+
+CẦN CHẠY THỬ
+ [ ] Đặt đơn bằng tài khoản hạng Bạc trở lên: tổng trên trang thành công khớp trang đặt hàng.
+ [ ] Đơn QR chưa trả tiền: admin chỉ thấy nút hủy.
+ [ ] Đơn điện thoại thiếu IMEI: hoàn tất bị báo lỗi.
+ [ ] Giỏ có sẵn 1 món, "Mua ngay" món khác (cả khi chưa đăng nhập): đơn chỉ có món mua ngay.
+ [ ] Khách hủy đơn: tồn kho và lượt mã giảm giá được trả lại.
+ [ ] Hoàn tất rồi trả hàng, sau đó xác nhận hoàn tiền bằng tài khoản Admin.
+ [ ] Đăng nhập NhanVien: không thấy Thống kê và nút Xóa.
+
+CHƯA KIỂM TRA
+ C# và view đã biên dịch được bằng Mono. Website và các thủ tục SQL CHƯA chạy thử với SQL Server.

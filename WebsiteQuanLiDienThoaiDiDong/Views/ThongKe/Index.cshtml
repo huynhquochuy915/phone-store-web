@@ -313,7 +313,7 @@
                 labels: @Html.Raw(Json.Encode(Model.TrangThaiDon.Select(x => x.Ten).ToArray())),
                 datasets: [{
                     data: @Html.Raw(Json.Encode(Model.TrangThaiDon.Select(x => x.SoLuong).ToArray())),
-                    backgroundColor: ['#f59e0b', '#3b82f6', '#8b5cf6', '#16a34a', '#9ca3af'],
+                    backgroundColor: ['#f59e0b', '#3b82f6', '#8b5cf6', '#16a34a', '#9ca3af', '#dc2626'],
                     borderWidth: 2
                 }]
             },

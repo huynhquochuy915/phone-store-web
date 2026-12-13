@@ -1,0 +1,7 @@
+﻿@model WebsiteQuanLiDienThoaiDiDong.Areas.Admin.Controllers.LoaiVM
+@{ ViewBag.Title = "Thêm loại sản phẩm"; }
+@using (Html.BeginForm("Tao", "LoaiSanPham", new { area = "Admin" }, FormMethod.Post))
+{
+    @Html.AntiForgeryToken()
+    @Html.Partial("_Form", Model)
+}

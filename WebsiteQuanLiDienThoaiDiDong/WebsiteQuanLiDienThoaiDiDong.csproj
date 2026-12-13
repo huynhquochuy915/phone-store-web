@@ -134,6 +134,7 @@
     <Compile Include="Areas\Admin\Controllers\DonHangController.cs" />
     <Compile Include="Areas\Admin\Controllers\GioHangController.cs" />
     <Compile Include="Areas\Admin\Controllers\KhoController.cs" />
+    <Compile Include="Areas\Admin\Controllers\LoaiSanPhamController.cs" />
     <Compile Include="Areas\Admin\Controllers\QuanLyThuCuController.cs" />
     <Compile Include="Areas\Admin\Controllers\SanPhamController.cs" />
     <Compile Include="Controllers\AccountController.cs" />
@@ -158,6 +159,7 @@
     <Compile Include="Helpers\CauHinh.cs" />
     <Compile Include="Helpers\EmailHelper.cs" />
     <Compile Include="Helpers\OtpHelper.cs" />
+    <Compile Include="Helpers\PasswordHasher.cs" />
     <Compile Include="Helpers\ResetTokenHelper.cs" />
     <Compile Include="Helpers\SecurityHelper.cs" />
     <Compile Include="Helpers\SocialLoginHelper.cs" />
@@ -602,6 +604,11 @@
     <Content Include="Areas\Admin\Views\Chat\Index.cshtml" />
     <Content Include="Areas\Admin\Views\SanPham\Index.cshtml" />
     <Content Include="Areas\Admin\Views\SanPham\Tao.cshtml" />
+    <Content Include="Areas\Admin\Views\LoaiSanPham\Index.cshtml" />
+    <Content Include="Areas\Admin\Views\LoaiSanPham\Sua.cshtml" />
+    <Content Include="Areas\Admin\Views\LoaiSanPham\Tao.cshtml" />
+    <Content Include="Areas\Admin\Views\LoaiSanPham\_Form.cshtml" />
+    <Content Include="Areas\Admin\Views\SanPham\Sua.cshtml" />
     <None Include="Scripts\jquery-3.7.0.intellisense.js" />
     <Content Include="Scripts\jquery-3.7.0.js" />
     <Content Include="Scripts\search-suggest.js" />
@@ -648,6 +655,8 @@
     <Content Include="Views\KhuyenMai\Edit.cshtml" />
     <Content Include="Views\KhuyenMai\Index.cshtml" />
     <Content Include="Views\DonHang\Index.cshtml" />
+    <Content Include="Views\DonHang\ChiTiet.cshtml" />
+    <Content Include="NangCap_QL_DienThoai.sql" />
     <Content Include="Views\Seller\Hinh.cshtml" />
     <Content Include="Views\Seller\Index.cshtml" />
     <Content Include="Views\Seller\Sua.cshtml" />

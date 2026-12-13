@@ -17,6 +17,7 @@ namespace WebsiteQuanLiDienThoaiDiDong.Controllers
         //public ActionResult Index() { return View(cart.GetCartVM()); }
         public ActionResult Index()
         {
+            Session.Remove("MuaNgayBienThe");
             var vm = cart.GetCartVM().GanTrangThaiChon(db);
             vm.GoiY = LayGoiY(vm);
             return View(vm);
@@ -37,16 +38,6 @@ namespace WebsiteQuanLiDienThoaiDiDong.Controllers
             return Json(new { ok = true });
         }
 
-        private void ChiChonBienThe(int bienTheId)
-        {
-            var items = cart.GetCartVM().Items;
-            var dong = items.FirstOrDefault(i => i.BienTheId == bienTheId);
-            if (dong == null) return;
-            db.Database.ExecuteSqlCommand(
-                "UPDATE GioHangChiTiet SET DuocChon = CASE WHEN Id = @id THEN 1 ELSE 0 END " +
-                "WHERE Id IN (" + string.Join(",", items.Select(i => i.LineId)) + ")",
-                new SqlParameter("@id", dong.LineId));
-        }
         private List<SanPhamCardVM> LayGoiY(CartVM vm)
         {
             var ids = vm.Items.Select(i => i.SanPhamId).Distinct().ToList();
@@ -106,7 +97,7 @@ namespace WebsiteQuanLiDienThoaiDiDong.Controllers
                 return Json(new { ok = loi == null, message = loi ?? "Đã thêm vào giỏ hàng", count = cart.CountItems() });
 
             if (loi != null) { TempData["Err"] = loi; return QuayLai(returnUrl); }
-            if (muaNgay) { ChiChonBienThe(bienTheId); return RedirectToAction("Index", "DatHang"); }
+            if (muaNgay) { cart.ChiChonBienThe(bienTheId); Session["MuaNgayBienThe"] = bienTheId; return RedirectToAction("Index", "DatHang"); }
             TempData["Msg"] = "Đã thêm vào giỏ hàng";
             return QuayLai(returnUrl);
         }
@@ -127,6 +118,8 @@ namespace WebsiteQuanLiDienThoaiDiDong.Controllers
             var loi = cart.AddItem(bt.Id, 1);
             if (loi != null) { TempData["Err"] = loi; return QuayLai(null); }
 
+            cart.ChiChonBienThe(bt.Id);
+            Session["MuaNgayBienThe"] = bt.Id;
             return RedirectToAction("Index", "DatHang");   // chưa đăng nhập sẽ bị chuyển sang đăng nhập
         }
 

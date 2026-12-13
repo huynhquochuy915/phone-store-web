@@ -1,0 +1,26 @@
+﻿@model WebsiteQuanLiDienThoaiDiDong.Areas.Admin.Controllers.LoaiVM
+
+@Html.ValidationSummary(false, "", new { @class = "alert alert-danger" })
+@Html.HiddenFor(m => m.Id)
+<div class="adm-card p-3 mb-3">
+    <div class="row g-3">
+        <div class="col-md-6">
+            <label class="form-label">Tên loại *</label>
+            @Html.TextBoxFor(m => m.TenLoai, new { @class = "form-control", maxlength = 100 })
+        </div>
+        <div class="col-md-6">
+            <label class="form-label">Mô tả</label>
+            @Html.TextBoxFor(m => m.MoTa, new { @class = "form-control", maxlength = 300 })
+        </div>
+        <div class="col-12">
+            <div class="form-check">
+                @Html.CheckBoxFor(m => m.HienThi, new { @class = "form-check-input" })
+                <label class="form-check-label">Hiển thị trên menu cửa hàng</label>
+            </div>
+        </div>
+    </div>
+</div>
+<div class="d-flex gap-2">
+    <button type="submit" class="btn btn-brand">Lưu</button>
+    <a class="btn btn-outline-secondary" href="@Url.Action("Index")">Hủy</a>
+</div>

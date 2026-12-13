@@ -18,6 +18,7 @@ namespace WebsiteQuanLiDienThoaiDiDong.Controllers
             public string RspCode { get; set; }
             public string Message { get; set; }
             public bool ThanhCong { get; set; }   // đơn đã được ghi nhận thanh toán
+            public bool ChoHoanTien { get; set; } // trả tiền cho đơn đã hủy
         }
 
         // 1) Chuyển khách sang trang thanh toán VNPay
@@ -73,7 +74,9 @@ namespace WebsiteQuanLiDienThoaiDiDong.Controllers
             var dh = db.DonHangs.FirstOrDefault(d => d.MaDonHang == ma);
             if (dh == null) return HttpNotFound();
 
-            if (kq.ThanhCong)
+            if (kq.ChoHoanTien)
+                TempData["Err"] = "Đơn hàng đã bị hủy trước khi nhận được tiền. Cửa hàng sẽ hoàn tiền cho bạn.";
+            else if (kq.ThanhCong)
                 TempData["Msg"] = "Thanh toán thành công qua VNPay.";
             else if (Request.QueryString["vnp_ResponseCode"] == "24")
                 TempData["Err"] = "Bạn đã hủy thanh toán. Đơn hàng vẫn được giữ, bấm \"Thanh toán với VNPay\" để thanh toán lại trước khi hết hạn.";
@@ -108,12 +111,20 @@ namespace WebsiteQuanLiDienThoaiDiDong.Controllers
             if (vnpAmount != (long)Math.Round(tong) * 100)
                 return new KetQua { RspCode = "04", Message = "Invalid amount" };
 
+            bool thanhToanOk = q["vnp_ResponseCode"] == "00" && q["vnp_TransactionStatus"] == "00";
+
+            // khách trả tiền sau khi đơn đã hủy: ghi nhận giao dịch để admin hoàn tiền (gọi lại nhiều lần vẫn an toàn)
+            if (thanhToanOk && dh.TrangThai == "DaHuy")
+            {
+                if (dh.TrangThaiThanhToan == "ChuaThanhToan")
+                    db.Database.ExecuteSqlCommand("EXEC sp_GhiNhanTienDonDaHuy @p0, @p1", dh.Id, q["vnp_TransactionNo"]);
+                return new KetQua { RspCode = "00", Message = "Confirm Success", ChoHoanTien = true };
+            }
+
             // đã xử lý rồi (IPN gọi lại, hoặc Return đến sau IPN) hoặc đơn đã bị hủy
-            // Lưu ý: đơn đã hủy mà khách vẫn trả tiền thì admin phải hoàn tiền thủ công trong Merchant Admin
             if (dh.TrangThaiThanhToan != "ChuaThanhToan" || dh.TrangThai == "DaHuy")
                 return new KetQua { RspCode = "02", Message = "Order already confirmed", ThanhCong = dh.TrangThaiThanhToan == "DaThanhToan" };
 
-            bool thanhToanOk = q["vnp_ResponseCode"] == "00" && q["vnp_TransactionStatus"] == "00";
             if (!thanhToanOk)   // khách hủy / thẻ lỗi: giữ đơn chờ thanh toán, vẫn báo VNPay đã nhận
                 return new KetQua { RspCode = "00", Message = "Confirm Success", ThanhCong = false };
 
